@@ -1,0 +1,47 @@
+{
+  "name": "rss-news-reader",
+  "version": "1.0.0",
+  "main": "index.ts",
+  "dependencies": {
+    "@expo/vector-icons": "^15.0.2",
+    "expo": "~58.1.5",
+    "expo-background-task": "~58.0.16",
+    "expo-build-properties": "~58.0.12",
+    "expo-constants": "~58.0.16",
+    "expo-crypto": "~58.0.9",
+    "expo-document-picker": "~58.0.5",
+    "expo-file-system": "~58.0.18",
+    "expo-font": "~58.0.12",
+    "expo-network": "~58.0.6",
+    "expo-sharing": "~58.0.25",
+    "expo-sqlite": "~58.0.20",
+    "expo-status-bar": "~58.0.6",
+    "expo-system-ui": "~58.0.7",
+    "expo-task-manager": "~58.0.17",
+    "expo-web-browser": "~58.1.0",
+    "fast-xml-parser": "^5.12.2",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "~19.3.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --test \"tests/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write App.tsx index.ts src tests scripts",
+    "format:check": "prettier --check App.tsx index.ts src tests scripts",
+    "check": "npm run format:check && npm run typecheck && npm test",
+    "check:feeds": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-feeds.ts"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
+  }
+}

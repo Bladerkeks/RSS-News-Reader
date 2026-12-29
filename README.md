@@ -7,6 +7,6 @@ RSS-Reader für Android (Handy und Tablet), in Entwicklung. News erscheinen als 
 | Teil | Status |
 |---|---|
 | [`prototype/`](prototype/) | Klickbarer Prototyp mit erfundenen Beispiel-News, läuft im Browser |
-| Android-App mit echtem RSS-Abruf | geplant (React Native, TypeScript, SQLite) |
+| [`app/`](app/) | Android-App mit echtem RSS-Abruf (Expo, React Native, TypeScript, SQLite) |
 
-Aufbau, Start und Tests des Prototyps stehen in [`prototype/README.md`](prototype/README.md).
+Aufbau, Start und Tests des Prototyps stehen in [`prototype/README.md`](prototype/README.md), die der App in [`app/README.md`](app/README.md). Die CI baut bei jedem Push eine installierbare APK und legt sie als Artefakt ab.
