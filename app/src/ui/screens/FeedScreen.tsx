@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -9,7 +9,9 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import type { ListViewToken } from 'react-native';
 import { buildModel, DEFAULT_THRESHOLD, learningProgress } from '../../domain/preferences';
+import { scrolledPast } from '../../domain/scrollRead';
 import { searchArticles } from '../../domain/search';
 import { sortArticles } from '../../domain/sorting';
 import type { Article, SortMode } from '../../domain/types';
@@ -33,6 +35,8 @@ const SORT_LABELS: Record<SortMode, string> = {
 };
 const SORT_MODES = Object.keys(SORT_LABELS) as SortMode[];
 const MIN_CARD_WIDTH = 400;
+/** Sichtbar ist eine Zeile, solange noch irgendein Teil von ihr im Bild ist. */
+const VIEWABILITY = { viewAreaCoveragePercentThreshold: 0 };
 
 type Row =
   { kind: 'group'; key: string; name: string } | { kind: 'article'; key: string; article: Article };
@@ -51,6 +55,7 @@ interface Props {
   onOpen: (articleId: string) => void;
   onSwipe: (articleId: string, direction: SwipeDirection) => void;
   onMarkRead: (articleIds: string[]) => void;
+  onScrolledPast: (articleIds: string[]) => void;
   onShowBroken: () => void;
 }
 
@@ -153,6 +158,29 @@ export function FeedScreen(props: Props) {
   );
   const hasArticles = state.articles.some((article) => isInScope(article, scope, sources));
   const cardWidth = width / columns;
+
+  // Nach einem Ansichtswechsel zählt erst wieder, was danach selbst gescrollt wurde.
+  const view = [categoryId, sourceId, sort, unreadOnly, columns].join('|');
+  const draggedView = useRef('');
+  const topRow = useRef({ view: '', key: '' });
+  const markScrolledPast = ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+    const top = viewableItems.reduce<ListViewToken | null>(
+      (first, token) => (!first || (token.index ?? 0) < (first.index ?? 0) ? token : first),
+      null,
+    );
+    if (!top) return;
+    const previous = topRow.current;
+    topRow.current = { view, key: (top.item as Row).key };
+    if (isSearching || previous.view !== view || draggedView.current !== view) return;
+    const keys = rows.map((row) => row.key);
+    const passed = new Set(scrolledPast(keys, previous.key, (top.item as Row).key));
+    const unread = rows.flatMap((row) =>
+      row.kind === 'article' && passed.has(row.key) && !readIds.has(row.article.id)
+        ? [row.article.id]
+        : [],
+    );
+    if (unread.length > 0) props.onScrolledPast(unread);
+  };
 
   const header = isSearching ? (
     <View style={[styles.bar, { backgroundColor: theme.surface }]}>
@@ -280,6 +308,11 @@ export function FeedScreen(props: Props) {
         }
         initialNumToRender={8}
         windowSize={7}
+        viewabilityConfig={VIEWABILITY}
+        onViewableItemsChanged={markScrolledPast}
+        onScrollBeginDrag={() => {
+          draggedView.current = view;
+        }}
         renderItem={({ item }) => {
           if (item.kind === 'group') {
             return (

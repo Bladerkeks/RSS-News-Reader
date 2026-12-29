@@ -379,6 +379,7 @@ function Main({ repository }: { repository: Repository }) {
                 dispatch({ type: 'articlesMarkedRead', articleIds });
                 show('Alle als gelesen markiert');
               }}
+              onScrolledPast={(articleIds) => dispatch({ type: 'articlesMarkedRead', articleIds })}
               onShowBroken={() => setTab('sources')}
             />
           )}
