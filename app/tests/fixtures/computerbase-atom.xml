@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet href="/css/feed-atom.20230120.xsl" type="text/xsl"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:webfeeds="http://webfeeds.org/rss/1.0" xml:lang="de">
+	<title>ComputerBase</title>
+	<subtitle>Unabhängiges Tech-Magazin</subtitle>
+	<link rel="self" type="application/atom+xml" href="https://www.computerbase.de/rss/news.xml"/>
+	<link rel="alternate" type="text/html" href="https://www.computerbase.de/"/>
+	<link rel="hub" href="https://www.computerbase.de/api/websub"/>
+	<icon>https://www.computerbase.de/img/icon-512.png</icon>
+	<logo>https://www.computerbase.de/img/logo-feed.png</logo>
+	<rights>ComputerBase GmbH</rights>
+	<id>https://www.computerbase.de/rss/news.xml</id>
+	<updated>2026-12-29T07:49:00+01:00</updated>
+	<author>
+		<name>ComputerBase Redaktion</name>
+	</author>
+	<webfeeds:icon>https://www.computerbase.de/img/icon-512.png</webfeeds:icon>
+	<webfeeds:logo>https://www.computerbase.de/img/logo-blue.svg</webfeeds:logo>
+	<webfeeds:wordmark>https://www.computerbase.de/img/logo-blue.svg</webfeeds:wordmark>
+	<webfeeds:accentColor>#e84d0e</webfeeds:accentColor>
+	<webfeeds:related layout="card" target="browser"/>
+	<entry>
+		<title>Roughly Here: Webseite schätzt den Standort anhand von Netzwerklatenzen</title>
+		<link rel="alternate" type="text/html" href="https://www.computerbase.de/news/internet/roughly-here-webseite-schaetzt-den-standort-anhand-von-netzwerklatenzen.101015/" />
+		<id>tag:computerbase.de,2026:artikel-101015</id>
+		<published>2026-12-29T07:49:00+01:00</published>
+		<updated>2026-12-29T07:49:00+01:00</updated>
+		<summary type="html"><![CDATA[<img src="https://pics.computerbase.de/1/2/6/7/2/2-7af8ef60b07a5563/article-640x360.399e9eaa.jpg"><p>Webseiten können aus der IP-Adresse eines Besuchers auf dessen ungefähren Aufenthaltsort schließen. Mit Roughly Here hat Gage Berghoff über Weihnachten eine Webseite vorgestellt, die sich dafür die Laufzeit von Daten im Internet zunutze macht.</p>]]></summary>
+		<author>
+			<name>Philipp Ernicke</name>
+		</author>
+		<category term="Internet" scheme="https://www.computerbase.de/news/internet/" />
+	</entry>
+	<entry>
+		<title>VRR-Flackern: KI schreibt jetzt auch Monitor-Firmware und schaltet Funktionen frei</title>
+		<link rel="alternate" type="text/html" href="https://www.computerbase.de/news/monitore/vrr-flackern-ki-schreibt-jetzt-auch-monitor-firmware-und-schaltet-funktionen-frei.101016/" />
+		<id>tag:computerbase.de,2026:artikel-101016</id>
+		<published>2026-12-29T06:30:00+01:00</published>
+		<updated>2026-12-29T06:30:00+01:00</updated>
+		<summary type="html"><![CDATA[<img src="https://pics.computerbase.de/1/2/6/7/2/3-d9694f892f1c0f0f/article-640x360.b8f4505a.jpg"><p>Eine inoffizielle Firmware für den MSI MPG 322URX QD-OLED soll das Flackern bei variabler Bildwiederholfrequenz verringern und zusätzliche SDR-Helligkeitsmodi freischalten. Entwickelt hat die Version S23 ein Besitzer des 32-Zoll-4K-Monitors mithilfe von ChatGPT und Codex. Die Nutzung erfolgt also ausdrücklich auf eigene Gefahr.</p>]]></summary>
+		<author>
+			<name>Frank Hüber</name>
+		</author>
+		<category term="Monitore" scheme="https://www.computerbase.de/news/monitore/" />
+	</entry>
+	<entry>
+		<title>MediaTek-WLAN-Treiber: Zehn Jahre alte Lücke ermöglicht Router-Übernahme</title>
+		<link rel="alternate" type="text/html" href="https://www.computerbase.de/news/internet/mediatek-wlan-treiber-zehn-jahre-alte-luecke-ermoeglicht-router-uebernahme.101013/" />
+		<id>tag:computerbase.de,2026:artikel-101013</id>
+		<published>2026-12-28T19:10:00+01:00</published>
+		<updated>2026-12-28T19:10:00+01:00</updated>
+		<summary type="html"><![CDATA[<img src="https://pics.computerbase.de/1/2/6/7/2/0-ce8cdb5da2ff9845/article-640x360.f48730b2.jpg"><p>Eine Sicherheitslücke in einem WLAN-Treiber von MediaTek ermöglicht es Angreifern, betroffene Router in Funkreichweite ohne Netzwerkzugriff zu übernehmen. Sicherheitsforscher Daniil Gordeev zeigte die mehr als 10 Jahre alte Sicherheitslücke auf dem 40. Chaos Communication Congress (40C3) in Hamburg.</p>]]></summary>
+		<author>
+			<name>Frank Hüber</name>
+		</author>
+		<category term="Internet" scheme="https://www.computerbase.de/news/internet/" />
+	</entry>
+</feed>

@@ -1,0 +1,146 @@
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { Category, Source, SourceFetchInfo } from '../../domain/types';
+import { Button, IconButton } from '../components/Controls';
+import { useTheme } from '../theme';
+
+/** Ab so vielen Fehlern in Folge gilt eine Quelle als defekt. */
+export const BROKEN_AFTER_FAILURES = 3;
+
+interface Props {
+  categories: Category[];
+  sources: Source[];
+  fetchInfo: Record<string, SourceFetchInfo>;
+  missingCount: number;
+  onAddCategory: () => void;
+  onAddSource: (categoryId: string | null) => void;
+  onRename: (category: Category) => void;
+  onDeleteCategory: (category: Category) => void;
+  onEditSource: (source: Source) => void;
+  onDeleteSource: (source: Source) => void;
+  onAddSuggestions: () => void;
+  onImport: () => void;
+  onExport: () => void;
+}
+
+export function SourcesScreen(props: Props) {
+  const theme = useTheme();
+  return (
+    <ScrollView contentContainerStyle={styles.content}>
+      <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>
+        Quellen
+      </Text>
+      <View style={styles.actions}>
+        <Button
+          label="Kategorie"
+          icon="create-new-folder"
+          kind="tonal"
+          onPress={props.onAddCategory}
+        />
+        <Button label="OPML importieren" icon="file-download" onPress={props.onImport} />
+        <Button label="OPML exportieren" icon="file-upload" onPress={props.onExport} />
+        {props.missingCount > 0 && (
+          <Button
+            label={`${props.missingCount} Vorschläge ergänzen`}
+            icon="playlist-add"
+            onPress={props.onAddSuggestions}
+          />
+        )}
+      </View>
+      {props.categories.length === 0 && (
+        <Text style={{ color: theme.textMuted }}>
+          Lege zuerst eine Kategorie an oder importiere eine OPML-Datei.
+        </Text>
+      )}
+      {props.categories.map((category) => {
+        const sources = props.sources.filter((source) => source.categoryId === category.id);
+        return (
+          <View
+            key={category.id}
+            style={[styles.group, { backgroundColor: theme.surface, borderColor: theme.border }]}
+          >
+            <View style={styles.groupHeader}>
+              <Text numberOfLines={1} style={[styles.groupTitle, { color: theme.text }]}>
+                {category.name}
+              </Text>
+              <IconButton
+                icon="add"
+                label={`Quelle zu ${category.name} hinzufügen`}
+                onPress={() => props.onAddSource(category.id)}
+              />
+              <IconButton
+                icon="edit"
+                label={`${category.name} umbenennen`}
+                onPress={() => props.onRename(category)}
+              />
+              <IconButton
+                icon="delete-outline"
+                label={`${category.name} löschen`}
+                onPress={() => props.onDeleteCategory(category)}
+              />
+            </View>
+            {sources.length === 0 && (
+              <Text style={{ color: theme.textMuted, paddingBottom: 8 }}>Noch keine Quellen</Text>
+            )}
+            {sources.map((source) => {
+              const info = props.fetchInfo[source.id];
+              const isBroken = (info?.failures ?? 0) >= BROKEN_AFTER_FAILURES;
+              return (
+                <View key={source.id} style={styles.source}>
+                  <View style={styles.sourceText}>
+                    <Text numberOfLines={1} style={{ color: theme.text, fontSize: 16 }}>
+                      {source.name}
+                    </Text>
+                    <Text numberOfLines={1} style={{ color: theme.textMuted, fontSize: 12 }}>
+                      {source.url}
+                    </Text>
+                    {info && info.failures > 0 && (
+                      <Text
+                        style={{ color: isBroken ? theme.danger : theme.textMuted, fontSize: 12 }}
+                      >
+                        {isBroken
+                          ? `Liefert keine News: ${info.lastError ?? 'unbekannter Fehler'}`
+                          : `Letzter Abruf fehlgeschlagen: ${info.lastError ?? 'unbekannter Fehler'}`}
+                      </Text>
+                    )}
+                  </View>
+                  <IconButton
+                    icon="edit"
+                    label={`${source.name} bearbeiten`}
+                    onPress={() => props.onEditSource(source)}
+                  />
+                  <IconButton
+                    icon="delete-outline"
+                    label={`${source.name} löschen`}
+                    onPress={() => props.onDeleteSource(source)}
+                  />
+                </View>
+              );
+            })}
+          </View>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { padding: 12, gap: 12, paddingBottom: 32 },
+  title: {
+    fontSize: 20,
+    fontWeight: '600',
+    minHeight: 44,
+    textAlignVertical: 'center',
+    paddingHorizontal: 4,
+  },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  group: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingBottom: 4,
+  },
+  groupHeader: { flexDirection: 'row', alignItems: 'center' },
+  groupTitle: { flex: 1, fontSize: 17, fontWeight: '600' },
+  source: { flexDirection: 'row', alignItems: 'center', minHeight: 56 },
+  sourceText: { flex: 1, gap: 1 },
+});

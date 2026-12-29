@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Unordentlicher Feed</title>
+    <link>https://messy.example/</link>
+    <atom:link href="https://messy.example/feed" rel="self" type="application/rss+xml"/>
+    <item>
+      <title>Mit Bild &amp; Umlauten: Grüße</title>
+      <link>/artikel/1</link>
+      <guid isPermaLink="false">id-1</guid>
+      <pubDate>Mon, 28 Dec 2026 10:00:00 +0100</pubDate>
+      <description><![CDATA[<p><img src="https://messy.example/bild.jpg" alt="Bild" /></p><p>Das ist der &quot;Anriss&quot; mit <a href="/x">Link</a> und genug Text, damit er gewertet wird.</p><p>The post Mit Bild appeared first on Messy.</p>]]></description>
+    </item>
+    <item>
+      <title>Kaputtes Datum</title>
+      <link>https://messy.example/artikel/2</link>
+      <pubDate>gestern Abend</pubDate>
+      <description>Anriss ohne verwertbares Datum, der trotzdem lang genug für eine Zusammenfassung ist.</description>
+    </item>
+    <item>
+      <title>Datum in der Zukunft</title>
+      <link>https://messy.example/artikel/3</link>
+      <pubDate>Fri, 01 Jan 2100 00:00:00 GMT</pubDate>
+      <description>Ein Feed, dessen Uhr falsch geht, darf nicht dauerhaft oben stehen bleiben, deshalb wird gekappt.</description>
+    </item>
+    <item>
+      <title>Doppelt maskiert</title>
+      <guid>https://messy.example/artikel/4</guid>
+      <pubDate>Tue, 29 Dec 2026 08:00:00 MEZ</pubDate>
+      <description>&amp;lt;p&amp;gt;Zweifach &amp;amp;quot;maskiertes&amp;amp;quot; HTML, das nach dem Entpacken wieder Tags enthält.&amp;lt;/p&amp;gt;</description>
+    </item>
+    <item>
+      <title>Dublette</title>
+      <link>https://messy.example/artikel/2</link>
+      <guid>https://messy.example/artikel/2</guid>
+      <description>Zählt nicht doppelt.</description>
+    </item>
+    <item>
+      <description></description>
+    </item>
+  </channel>
+</rss>

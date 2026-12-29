@@ -1,0 +1,594 @@
+import * as Crypto from 'expo-crypto';
+import * as WebBrowser from 'expo-web-browser';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  AppState as RnAppState,
+  LayoutAnimation,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { currentNetwork } from './src/app/network';
+import { pickOpmlText, shareOpml } from './src/app/opmlIo';
+import { planRefresh } from './src/app/refreshPlan';
+import { syncBackgroundRefresh } from './src/background/task';
+import { suggestions } from './src/data/suggestedSources';
+import { openRepository } from './src/db/expoDb';
+import type { Repository } from './src/db/repository';
+import { DEFAULT_THRESHOLD, learningProgress } from './src/domain/preferences';
+import type { RefreshTrigger } from './src/domain/refreshPolicy';
+import { planImport } from './src/domain/opmlImport';
+import { missingSuggestions } from './src/domain/suggestions';
+import type { Article, Category, Source } from './src/domain/types';
+import { discoverFeed } from './src/feeds/discover';
+import { fetchFeed } from './src/feeds/fetcher';
+import { exportOpml, OpmlError, parseOpml } from './src/feeds/opml';
+import { appReducer } from './src/state/appState';
+import { ALL_NEWS } from './src/state/selectors';
+import type { Scope } from './src/state/selectors';
+import { useAppStore } from './src/state/useAppStore';
+import { CategoryDrawer, DRAWER_WIDTH } from './src/ui/components/CategoryDrawer';
+import { Dialog } from './src/ui/components/Dialog';
+import { CategoryNameDialog, SourceDialog } from './src/ui/components/dialogs';
+import type { SourceDraft } from './src/ui/components/dialogs';
+import { Icon } from './src/ui/components/Icon';
+import type { IconName } from './src/ui/components/Icon';
+import { Toast } from './src/ui/components/Toast';
+import { countLabel } from './src/ui/format';
+import { useBackHandler } from './src/ui/hooks/useBackHandler';
+import { useLayout } from './src/ui/hooks/useLayout';
+import type { SwipeDirection } from './src/ui/hooks/useSwipe';
+import { useToast } from './src/ui/hooks/useToast';
+import { FeedScreen } from './src/ui/screens/FeedScreen';
+import { SavedScreen } from './src/ui/screens/SavedScreen';
+import { SettingsScreen } from './src/ui/screens/SettingsScreen';
+import { BROKEN_AFTER_FAILURES, SourcesScreen } from './src/ui/screens/SourcesScreen';
+import { useTheme } from './src/ui/theme';
+
+type Tab = 'news' | 'saved' | 'sources' | 'settings';
+const TABS: [Tab, string, IconName][] = [
+  ['news', 'News', 'article'],
+  ['saved', 'Leseliste', 'bookmark'],
+  ['sources', 'Quellen', 'rss-feed'],
+  ['settings', 'Einstellungen', 'settings'],
+];
+const FOREGROUND_REFRESH_AFTER_MS = 2 * 60_000;
+
+type OpenDialog =
+  | { kind: 'addSource'; categoryId: string | null }
+  | { kind: 'editSource'; source: Source }
+  | { kind: 'categoryName'; category: Category | null }
+  | { kind: 'confirm'; title: string; text: string; submitLabel: string; onConfirm: () => void };
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <Root />
+    </SafeAreaProvider>
+  );
+}
+
+function Root() {
+  const theme = useTheme();
+  const [repository, setRepository] = useState<Repository | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  useEffect(() => {
+    openRepository().then(setRepository, (error: unknown) =>
+      setFailure(error instanceof Error ? error.message : 'Unbekannter Fehler'),
+    );
+  }, []);
+
+  return (
+    <View style={[styles.root, { backgroundColor: theme.background }]}>
+      <StatusBar style={theme.isDark ? 'light' : 'dark'} />
+      {failure ? (
+        <Centered>
+          <Text style={{ color: theme.text, fontSize: 18, fontWeight: '600' }}>
+            Die Datenbank lässt sich nicht öffnen
+          </Text>
+          <Text style={{ color: theme.textMuted, textAlign: 'center' }}>{failure}</Text>
+        </Centered>
+      ) : repository ? (
+        <Main repository={repository} />
+      ) : (
+        <Centered>
+          <ActivityIndicator size="large" color={theme.primary} />
+        </Centered>
+      )}
+    </View>
+  );
+}
+
+function Centered(props: { children: React.ReactNode }) {
+  return <View style={styles.centered}>{props.children}</View>;
+}
+
+function Main({ repository }: { repository: Repository }) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const { layout, width } = useLayout();
+  const { state, dispatch, reload, getState } = useAppStore(repository);
+  const { toast, show, hide } = useToast();
+  const [tab, setTab] = useState<Tab>('news');
+  const [scope, setScope] = useState<Scope>(ALL_NEWS);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const isRefreshingRef = useRef(false);
+  const isDocked = layout === 'expanded';
+  const isReady = state !== null;
+
+  const refresh = useCallback(
+    async (trigger: RefreshTrigger) => {
+      const current = getState();
+      if (!current || isRefreshingRef.current) return;
+      isRefreshingRef.current = true;
+      setIsRefreshing(true);
+      try {
+        const plan = await planRefresh(current, trigger, {
+          network: currentNetwork,
+          fetch: globalThis.fetch,
+          now: Date.now,
+        });
+        if (plan.status === 'skipped') {
+          show(
+            plan.reason === 'offline'
+              ? 'Keine Verbindung, es wird nichts geladen'
+              : 'Im Hintergrund nichts geladen, die Einstellung verlangt WLAN oder ist aus',
+          );
+          return;
+        }
+        plan.actions.forEach(dispatch);
+        const message =
+          plan.newArticles > 0
+            ? `${countLabel(plan.newArticles, 'neue News', 'neue News')} geladen`
+            : 'Keine neuen News';
+        show(
+          plan.failed.length > 0
+            ? `${message}. ${countLabel(plan.failed.length, 'Quelle', 'Quellen')} mit Fehler`
+            : message,
+        );
+      } catch {
+        show('Aktualisieren fehlgeschlagen, bitte später erneut versuchen');
+      } finally {
+        isRefreshingRef.current = false;
+        setIsRefreshing(false);
+      }
+    },
+    [dispatch, getState, show],
+  );
+
+  // Erster Start: Vorschläge anlegen. Danach beim Öffnen immer laden.
+  const hasStarted = useRef(false);
+  useEffect(() => {
+    if (!state || hasStarted.current) return;
+    hasStarted.current = true;
+    if (!state.hasSuggestions) dispatch({ type: 'suggestionsAdded', ...suggestions });
+    void refresh('open');
+  }, [state, dispatch, refresh]);
+
+  // Zurück in den Vordergrund: Hintergrundergebnisse laden, bei Bedarf aktualisieren.
+  useEffect(() => {
+    const subscription = RnAppState.addEventListener('change', (status) => {
+      if (status !== 'active' || !hasStarted.current) return;
+      void reload().then(() => {
+        const current = getState();
+        if (current && Date.now() - current.lastRefreshAt > FOREGROUND_REFRESH_AFTER_MS)
+          void refresh('open');
+      });
+    });
+    return () => subscription.remove();
+  }, [reload, getState, refresh]);
+
+  const settings = state?.settings;
+  useEffect(() => {
+    if (settings) void syncBackgroundRefresh(settings);
+  }, [settings]);
+
+  const closeOverlays = useCallback(() => {
+    if (isDrawerOpen) return setIsDrawerOpen(false);
+    setTab('news');
+  }, [isDrawerOpen]);
+  useBackHandler(isReady && (isDrawerOpen || tab !== 'news'), closeOverlays);
+
+  if (!state) {
+    return (
+      <Centered>
+        <ActivityIndicator size="large" color={theme.primary} />
+      </Centered>
+    );
+  }
+  const now = Date.now();
+  const newId = () => Crypto.randomUUID();
+
+  const swipe = (articleId: string, direction: SwipeDirection) => {
+    const action = { type: 'articleSwiped', articleId, direction, now } as const;
+    const wasReady = learningProgress(state.ratings, DEFAULT_THRESHOLD).ready;
+    const isNowReady = learningProgress(appReducer(state, action).ratings, DEFAULT_THRESHOLD).ready;
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    dispatch(action);
+    const label = direction === 'right' ? 'In der Leseliste' : 'Nicht interessant';
+    show(!wasReady && isNowReady ? `${label}. „Für dich“ ist jetzt aktiv` : label, true);
+  };
+
+  const openArticle = (articleId: string) => {
+    const article = state.articles.find((entry) => entry.id === articleId);
+    if (!article) return;
+    hide();
+    dispatch({ type: 'articleOpened', articleId, now });
+    WebBrowser.openBrowserAsync(article.url, {
+      toolbarColor: theme.surface,
+      controlsColor: theme.primary,
+      showTitle: true,
+      enableBarCollapsing: true,
+    }).catch(() => show('Die Seite lässt sich nicht öffnen'));
+  };
+
+  const addSource = async (draft: SourceDraft): Promise<string | null> => {
+    const network = await currentNetwork();
+    let url = draft.url;
+    let name = draft.name;
+    let articles: Article[] = [];
+    const id = `source-${newId()}`;
+    if (network !== 'none') {
+      const deps = { fetch: globalThis.fetch, now: Date.now };
+      const found = await discoverFeed(draft.url, deps);
+      if (!found)
+        return 'Hier wurde kein Feed gefunden. Prüf die Adresse oder gib die Feed-Adresse direkt ein.';
+      url = found.url;
+      if (state.sources.some((entry) => entry.url === url)) return 'Diese Quelle gibt es schon.';
+      const outcome = await fetchFeed(
+        { id, categoryId: draft.categoryId, name, url },
+        undefined,
+        deps,
+      );
+      if (outcome.kind === 'ok') {
+        articles = outcome.articles;
+        if (name === parseHost(draft.url) && outcome.title) name = outcome.title;
+      }
+      const source = { id, categoryId: draft.categoryId, name, url };
+      dispatch({ type: 'sourceAdded', source, articles });
+      dispatch({ type: 'sourcesFetched', now, results: [{ sourceId: id, info: outcome.info }] });
+    } else {
+      dispatch({
+        type: 'sourceAdded',
+        source: { id, categoryId: draft.categoryId, name, url },
+        articles,
+      });
+    }
+    setDialog(null);
+    // Aus der Ansicht einer einzelnen Quelle heraus wäre die neue sonst nicht zu sehen.
+    if (scope.sourceId) setScope({ categoryId: draft.categoryId, sourceId: null });
+    show(
+      network === 'none'
+        ? `${name} hinzugefügt, News folgen mit der nächsten Verbindung`
+        : `${name} hinzugefügt`,
+    );
+    return null;
+  };
+
+  const saveCategoryName = (category: Category | null, name: string) => {
+    setDialog(null);
+    if (category) return dispatch({ type: 'categoryRenamed', categoryId: category.id, name });
+    const id = `category-${newId()}`;
+    dispatch({ type: 'categoryAdded', category: { id, name } });
+    setScope({ categoryId: id, sourceId: null });
+    setTab('news');
+  };
+
+  const confirm = (title: string, text: string, submitLabel: string, onConfirm: () => void) =>
+    setDialog({ kind: 'confirm', title, text, submitLabel, onConfirm });
+
+  const importOpml = async () => {
+    try {
+      const text = await pickOpmlText();
+      if (text === null) return;
+      const plan = planImport(parseOpml(text), state.sources, newId);
+      const before = state.sources.length;
+      const next = appReducer(state, {
+        type: 'sourcesImported',
+        categories: plan.categories,
+        sources: plan.sources,
+      });
+      dispatch({ type: 'sourcesImported', categories: plan.categories, sources: plan.sources });
+      const added = next.sources.length - before;
+      show(
+        added === 0
+          ? 'Nichts Neues in der Datei'
+          : `${countLabel(added, 'Quelle', 'Quellen')} importiert${plan.skipped > 0 ? `, ${plan.skipped} übersprungen` : ''}`,
+      );
+      if (added > 0) void refresh('manual');
+    } catch (error) {
+      show(error instanceof OpmlError ? error.message : 'Die Datei lässt sich nicht lesen');
+    }
+  };
+
+  const exportSources = async () => {
+    try {
+      await shareOpml(exportOpml(state.categories, state.sources, now));
+    } catch {
+      show('Der Export hat nicht geklappt');
+    }
+  };
+
+  const brokenSources = state.sources.filter(
+    (source) => (state.fetchInfo[source.id]?.failures ?? 0) >= BROKEN_AFTER_FAILURES,
+  ).length;
+  const savedCount = Object.values(state.status).filter((status) => status === 'saved').length;
+  const isMenuOpen = isDocked ? isSidebarOpen : isDrawerOpen;
+  const tabBarHeight = 64 + insets.bottom;
+  const feedWidth = width - (isDocked && isSidebarOpen && tab === 'news' ? DRAWER_WIDTH : 0);
+
+  return (
+    <View
+      style={[
+        styles.root,
+        { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
+      ]}
+    >
+      <View style={styles.body}>
+        {tab === 'news' && isDocked && isSidebarOpen && (
+          <CategoryDrawer
+            state={state}
+            scope={scope}
+            isDocked
+            onSelect={setScope}
+            onAddCategory={() => setDialog({ kind: 'categoryName', category: null })}
+            onClose={() => undefined}
+          />
+        )}
+        <View style={styles.flex}>
+          {tab === 'news' && (
+            <FeedScreen
+              state={state}
+              now={now}
+              scope={scope}
+              width={feedWidth}
+              isRefreshing={isRefreshing}
+              brokenSources={brokenSources}
+              onToggleCategories={() => {
+                hide();
+                if (isDocked) setIsSidebarOpen(!isSidebarOpen);
+                else setIsDrawerOpen(true);
+              }}
+              onAddSource={() => setDialog({ kind: 'addSource', categoryId: scope.categoryId })}
+              onRefresh={() => void refresh('manual')}
+              onOpen={openArticle}
+              onSwipe={swipe}
+              onMarkRead={(articleIds) => {
+                dispatch({ type: 'articlesMarkedRead', articleIds });
+                show('Alle als gelesen markiert');
+              }}
+              onShowBroken={() => setTab('sources')}
+            />
+          )}
+          {tab === 'saved' && (
+            <SavedScreen
+              state={state}
+              now={now}
+              onOpen={openArticle}
+              onRemove={(articleId) => {
+                dispatch({ type: 'savedArticleRemoved', articleId });
+                show('Aus der Leseliste entfernt');
+              }}
+            />
+          )}
+          {tab === 'sources' && (
+            <SourcesScreen
+              categories={state.categories}
+              sources={state.sources}
+              fetchInfo={state.fetchInfo}
+              missingCount={missingSuggestions(state, suggestions).sources.length}
+              onAddCategory={() => setDialog({ kind: 'categoryName', category: null })}
+              onAddSource={(categoryId) => setDialog({ kind: 'addSource', categoryId })}
+              onRename={(category) => setDialog({ kind: 'categoryName', category })}
+              onEditSource={(source) => setDialog({ kind: 'editSource', source })}
+              onAddSuggestions={() => {
+                dispatch({ type: 'suggestionsAdded', ...suggestions });
+                show('Vorschläge ergänzt');
+                void refresh('manual');
+              }}
+              onImport={() => void importOpml()}
+              onExport={() => void exportSources()}
+              onDeleteCategory={(category) => {
+                const count = state.sources.filter(
+                  (source) => source.categoryId === category.id,
+                ).length;
+                confirm(
+                  `${category.name} löschen?`,
+                  `Damit entfernst du auch ${countLabel(count, 'Quelle', 'Quellen')} und deren News, auch aus der Leseliste.`,
+                  'Löschen',
+                  () => {
+                    if (scope.categoryId === category.id) setScope(ALL_NEWS);
+                    dispatch({ type: 'categoryDeleted', categoryId: category.id });
+                  },
+                );
+              }}
+              onDeleteSource={(source) =>
+                confirm(
+                  `${source.name} löschen?`,
+                  'Die News dieser Quelle verschwinden, auch aus der Leseliste.',
+                  'Löschen',
+                  () => {
+                    if (scope.sourceId === source.id) setScope({ ...scope, sourceId: null });
+                    dispatch({ type: 'sourceDeleted', sourceId: source.id });
+                  },
+                )
+              }
+            />
+          )}
+          {tab === 'settings' && (
+            <SettingsScreen
+              state={state}
+              onChange={(changes) => dispatch({ type: 'settingsChanged', settings: changes })}
+              onResetPreferences={() =>
+                confirm(
+                  'Präferenzen löschen?',
+                  'Alle Bewertungen werden entfernt und die App lernt von vorn. Leseliste, Quellen und Kategorien bleiben erhalten.',
+                  'Löschen',
+                  () => {
+                    dispatch({ type: 'preferencesReset' });
+                    show('Präferenzen gelöscht');
+                  },
+                )
+              }
+            />
+          )}
+        </View>
+      </View>
+
+      <View
+        style={[
+          styles.tabs,
+          {
+            backgroundColor: theme.surface,
+            borderColor: theme.border,
+            height: tabBarHeight,
+            paddingBottom: insets.bottom,
+          },
+        ]}
+      >
+        {TABS.map(([id, label, icon]) => {
+          const isActive = id === tab;
+          return (
+            <Pressable
+              key={id}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
+              onPress={() => {
+                hide();
+                setTab(id);
+              }}
+              style={styles.tab}
+            >
+              <View style={[styles.pill, isActive && { backgroundColor: theme.primaryContainer }]}>
+                <Icon name={icon} color={isActive ? theme.onPrimaryContainer : theme.textMuted} />
+                {id === 'saved' && savedCount > 0 && (
+                  <View style={[styles.badge, { backgroundColor: theme.primary }]}>
+                    <Text style={{ color: theme.onPrimary, fontSize: 10, fontWeight: '700' }}>
+                      {savedCount}
+                    </Text>
+                  </View>
+                )}
+              </View>
+              <Text style={{ fontSize: 12, color: isActive ? theme.text : theme.textMuted }}>
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {tab === 'news' && !isDocked && isMenuOpen && (
+        <CategoryDrawer
+          state={state}
+          scope={scope}
+          isDocked={false}
+          onSelect={(selected) => {
+            setScope(selected);
+            setIsDrawerOpen(false);
+          }}
+          onAddCategory={() => {
+            setIsDrawerOpen(false);
+            setDialog({ kind: 'categoryName', category: null });
+          }}
+          onClose={() => setIsDrawerOpen(false)}
+        />
+      )}
+
+      <Toast
+        toast={toast}
+        bottom={tabBarHeight + 80}
+        onUndo={() => {
+          dispatch({ type: 'swipeUndone' });
+          hide();
+        }}
+      />
+
+      {dialog?.kind === 'addSource' && (
+        <SourceDialog
+          source={null}
+          categories={state.categories}
+          sources={state.sources}
+          initialCategoryId={dialog.categoryId}
+          onSave={addSource}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'editSource' && (
+        <SourceDialog
+          source={dialog.source}
+          categories={state.categories}
+          sources={state.sources}
+          initialCategoryId={dialog.source.categoryId}
+          onSave={async (draft) => {
+            const source = { ...dialog.source, ...draft };
+            if (scope.sourceId === source.id) setScope({ ...scope, categoryId: source.categoryId });
+            dispatch({ type: 'sourceUpdated', source });
+            setDialog(null);
+            return null;
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'categoryName' && (
+        <CategoryNameDialog
+          category={dialog.category}
+          categories={state.categories}
+          onSave={(name) => saveCategoryName(dialog.category, name)}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'confirm' && (
+        <Dialog
+          title={dialog.title}
+          submitLabel={dialog.submitLabel}
+          danger
+          onSubmit={() => {
+            dialog.onConfirm();
+            setDialog(null);
+          }}
+          onClose={() => setDialog(null)}
+        >
+          <Text style={{ color: theme.textMuted, fontSize: 15 }}>{dialog.text}</Text>
+        </Dialog>
+      )}
+    </View>
+  );
+}
+
+function parseHost(url: string): string {
+  return (
+    url
+      .replace(/^https?:\/\//i, '')
+      .replace(/^www\./i, '')
+      .split(/[/?#]/)[0] ?? url
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  flex: { flex: 1 },
+  body: { flex: 1, flexDirection: 'row' },
+  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
+  tabs: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 48 },
+  pill: { width: 64, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  badge: {
+    position: 'absolute',
+    top: -2,
+    right: 8,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+});
