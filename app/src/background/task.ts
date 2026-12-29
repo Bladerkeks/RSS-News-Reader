@@ -8,6 +8,7 @@ import { appReducer } from '../state/appState';
 
 export const REFRESH_TASK = 'rss-background-refresh';
 const MIN_INTERVAL_MINUTES = 15;
+const INTERVAL_SLACK_MS = 5 * 60_000;
 
 /**
  * Läuft über WorkManager, auch wenn die App geschlossen ist. Die Regeln für WLAN und
@@ -21,6 +22,7 @@ TaskManager.defineTask(REFRESH_TASK, async () => {
       network: currentNetwork,
       fetch: globalThis.fetch,
       now: Date.now,
+      backgroundSlackMs: INTERVAL_SLACK_MS,
     });
     if (plan.status === 'done') {
       for (const action of plan.actions) {

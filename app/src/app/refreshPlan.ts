@@ -9,6 +9,12 @@ export interface RefreshEnvironment {
   network: () => Promise<Network>;
   fetch: FetchFn;
   now: () => number;
+  /**
+   * Toleranz für das Intervall im Hintergrund. WorkManager meldet sich frühestens nach der
+   * eingestellten Zeit, aber gerechnet ab dem Start des letzten Laufs; ohne Spielraum
+   * würde jeder zweite Lauf knapp zu früh kommen und ausfallen.
+   */
+  backgroundSlackMs?: number;
 }
 
 export type RefreshPlan =
@@ -31,7 +37,7 @@ export async function planRefresh(
     network,
     settings: state.settings,
     lastRefreshAt: state.lastRefreshAt,
-    now,
+    now: trigger === 'background' ? now + (env.backgroundSlackMs ?? 0) : now,
   });
   if (!allowed) return { status: 'skipped', reason: network === 'none' ? 'offline' : 'policy' };
 

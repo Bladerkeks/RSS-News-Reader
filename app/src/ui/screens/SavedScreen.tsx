@@ -71,7 +71,7 @@ const styles = StyleSheet.create({
     minHeight: 56,
     textAlignVertical: 'center',
   },
-  list: { paddingBottom: 24 },
+  list: { paddingBottom: 24, width: '100%', maxWidth: 760, alignSelf: 'center' },
   empty: { alignItems: 'center', gap: 8, padding: 32, marginTop: 24 },
   emptyTitle: { fontSize: 18, fontWeight: '600' },
 });

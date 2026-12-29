@@ -39,6 +39,15 @@ describe('Aktualisierungsplan', () => {
     assert.equal((await planRefresh(state, 'open', env('mobile'))).status, 'done');
   });
 
+  it('rechnet im Hintergrund mit Spielraum, damit knapp zu frühe Läufe nicht ausfallen', async () => {
+    const early = createState({ lastRefreshAt: NOW - HOUR + 2 * 60_000 });
+    const withSlack = { ...env('wifi'), backgroundSlackMs: 5 * 60_000 };
+    assert.equal((await planRefresh(early, 'background', env('wifi'))).status, 'skipped');
+    assert.equal((await planRefresh(early, 'background', withSlack)).status, 'done');
+    const tooEarly = createState({ lastRefreshAt: NOW - HOUR + 20 * 60_000 });
+    assert.equal((await planRefresh(tooEarly, 'background', withSlack)).status, 'skipped');
+  });
+
   it('liefert Aktionen, die neue Artikel und Abrufzustand in den Zustand bringen', async () => {
     const state = createState({ articles: [] });
     const plan = await planRefresh(state, 'open', env('wifi'));

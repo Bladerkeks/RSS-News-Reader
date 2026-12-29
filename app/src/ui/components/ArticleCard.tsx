@@ -36,22 +36,40 @@ export const ArticleCard = memo(function ArticleCard(props: Props) {
     onSwipe(article.id, direction),
   );
   const canExpand = article.summary.length > CLAMP_CHARS;
-  const meta = [source.name, category?.name, formatAge(article.publishedAt, now)]
+  // Die Farben liegen unter der Kachel und scheinen sonst an den runden Ecken durch.
+  const showSave = x.interpolate({
+    inputRange: [0, 16],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+  const showSkip = x.interpolate({
+    inputRange: [-16, 0],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+  const sourceName = source.name.length > 28 ? `${source.name.slice(0, 27)}…` : source.name;
+  const meta = [sourceName, category?.name, formatAge(article.publishedAt, now)]
     .filter(Boolean)
     .join(' · ');
 
   return (
     <View style={styles.wrapper}>
       {canSave && (
-        <View style={[styles.hint, styles.hintLeft, { backgroundColor: theme.save }]}>
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.hint, styles.hintLeft, { backgroundColor: theme.save, opacity: showSave }]}
+        >
           <Icon name="bookmark" color="#fff" size={20} />
           <Text style={styles.hintText}>Leseliste</Text>
-        </View>
+        </Animated.View>
       )}
-      <View style={[styles.hint, styles.hintRight, { backgroundColor: theme.skip }]}>
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.hint, styles.hintRight, { backgroundColor: theme.skip, opacity: showSkip }]}
+      >
         <Text style={styles.hintText}>{leftLabel}</Text>
         <Icon name="close" color="#fff" size={20} />
-      </View>
+      </Animated.View>
       <Animated.View
         {...handlers}
         accessibilityActions={[

@@ -1,4 +1,5 @@
 import * as Crypto from 'expo-crypto';
+import * as Network from 'expo-network';
 import * as WebBrowser from 'expo-web-browser';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -121,6 +122,7 @@ function Main({ repository }: { repository: Repository }) {
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const isRefreshingRef = useRef(false);
+  const skippedOffline = useRef(false);
   const isDocked = layout === 'expanded';
   const isReady = state !== null;
 
@@ -136,6 +138,7 @@ function Main({ repository }: { repository: Repository }) {
           fetch: globalThis.fetch,
           now: Date.now,
         });
+        skippedOffline.current = plan.status === 'skipped' && plan.reason === 'offline';
         if (plan.status === 'skipped') {
           show(
             plan.reason === 'offline'
@@ -185,6 +188,14 @@ function Main({ repository }: { repository: Repository }) {
     });
     return () => subscription.remove();
   }, [reload, getState, refresh]);
+
+  // Kommt das Netz zurück, nachdem ein Abruf mangels Verbindung ausfiel, wird nachgeholt.
+  useEffect(() => {
+    const subscription = Network.addNetworkStateListener((network) => {
+      if (network.isConnected && skippedOffline.current) void refresh('open');
+    });
+    return () => subscription.remove();
+  }, [refresh]);
 
   const settings = state?.settings;
   useEffect(() => {
@@ -250,7 +261,10 @@ function Main({ repository }: { repository: Repository }) {
       );
       if (outcome.kind === 'ok') {
         articles = outcome.articles;
-        if (name === parseHost(draft.url) && outcome.title) name = outcome.title;
+        // Lange Feed-Titel („… die erste Adresse für …“) sprengen die Kachel, dann bleibt es beim Host.
+        if (name === parseHost(draft.url) && outcome.title && outcome.title.length <= 32) {
+          name = outcome.title;
+        }
       }
       const source = { id, categoryId: draft.categoryId, name, url };
       dispatch({ type: 'sourceAdded', source, articles });
@@ -467,7 +481,12 @@ function Main({ repository }: { repository: Repository }) {
               }}
               style={styles.tab}
             >
-              <View style={[styles.pill, isActive && { backgroundColor: theme.primaryContainer }]}>
+              <View
+                style={[
+                  styles.pill,
+                  { backgroundColor: isActive ? theme.primaryContainer : 'transparent' },
+                ]}
+              >
                 <Icon name={icon} color={isActive ? theme.onPrimaryContainer : theme.textMuted} />
                 {id === 'saved' && savedCount > 0 && (
                   <View style={[styles.badge, { backgroundColor: theme.primary }]}>

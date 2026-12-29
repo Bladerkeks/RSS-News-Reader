@@ -49,6 +49,8 @@ export function decodeEntities(text: string): string {
   });
 }
 
+const PLACEHOLDER = /^(none|null|undefined|n\/a|nan|-)$/i;
+
 /** Zusätze von Blog-Software, die den Anriss nur verlängern, ohne etwas zu sagen. */
 const BOILERPLATE = [
   /The post .{0,300}? appeared first on .{0,200}?\.?\s*$/i,
@@ -69,9 +71,14 @@ export function htmlToText(html: string): string {
   text = decodeEntities(text);
   // Zeichenketten wie „&lt;p&gt;“ aus doppelt maskiertem HTML sind nach dem ersten Schritt Tags.
   if (/<\/?[a-z][^>]*>/i.test(text)) text = decodeEntities(text.replace(/<[^>]*>/g, ' '));
-  text = text.replace(/\s+/g, ' ').trim();
+  // Reste kaputter CDATA-Abschnitte
+  text = text
+    .replace(/<!\[CDATA\[|\]\]>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   for (const pattern of BOILERPLATE) text = text.replace(pattern, '').trim();
-  return text;
+  // Manche Systeme schreiben ihren leeren Wert aus: „None“, „null“ ...
+  return PLACEHOLDER.test(text) ? '' : text;
 }
 
 /** Kürzt an einer Wortgrenze. */

@@ -124,7 +124,14 @@ export function SourcesScreen(props: Props) {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 12, gap: 12, paddingBottom: 32 },
+  content: {
+    padding: 12,
+    gap: 12,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: 760,
+    alignSelf: 'center',
+  },
   title: {
     fontSize: 20,
     fontWeight: '600',

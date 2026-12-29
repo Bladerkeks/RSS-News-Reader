@@ -67,7 +67,7 @@ export function CategoryDrawer(props: Props) {
               borderRightWidth: StyleSheet.hairlineWidth,
               borderColor: theme.border,
             }
-          : { width: drawerWidth, paddingTop: insets.top, paddingBottom: insets.bottom },
+          : { flex: 1, width: drawerWidth, paddingTop: insets.top, paddingBottom: insets.bottom },
         { backgroundColor: theme.surface },
       ]}
     >
@@ -142,7 +142,7 @@ function Row(props: {
     <View
       style={[
         styles.row,
-        props.isSelected && { backgroundColor: theme.primaryContainer },
+        { backgroundColor: props.isSelected ? theme.primaryContainer : 'transparent' },
         props.indent && styles.indent,
       ]}
     >
@@ -190,7 +190,7 @@ function Row(props: {
 
 const styles = StyleSheet.create({
   drawer: { position: 'absolute', top: 0, bottom: 0, left: 0, elevation: 16 },
-  panel: { flex: 1 },
+  panel: { flexShrink: 0 },
   list: { paddingVertical: 8, paddingHorizontal: 8 },
   row: { flexDirection: 'row', alignItems: 'center', borderRadius: 24, minHeight: 48 },
   indent: { marginLeft: 20 },

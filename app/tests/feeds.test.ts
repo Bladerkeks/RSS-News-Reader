@@ -165,6 +165,15 @@ describe('HTML zu Text', () => {
       'Tom & Jerry – €5 ä &unbekannt;',
     );
   });
+  it('lässt Platzhalter für leere Werte und CDATA-Reste verschwinden', () => {
+    assert.equal(htmlToText('<a href="x"><img src="y"></a> None'), '');
+    assert.equal(htmlToText('null'), '');
+    assert.equal(htmlToText('Nicht None, sondern echt'), 'Nicht None, sondern echt');
+    assert.equal(
+      htmlToText('tagesschau in 100 Sekunden[mehr] ]]>'),
+      'tagesschau in 100 Sekunden[mehr]',
+    );
+  });
   it('kürzt an Wortgrenzen', () => {
     assert.equal(truncate('eins zwei drei vier', 12), 'eins zwei…');
     assert.equal(truncate('kurz', 12), 'kurz');
