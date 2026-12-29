@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>RSS Reader Prototyp</title>
+<meta name="claude:search" content="Klickbarer Prototyp einer Android-App zum Lesen von RSS-Feeds mit erfundenen Beispiel-News. News erscheinen als Kacheln in Kategorien und lassen sich nach links oder rechts wischen, durchsuchen, sortieren und in einer Leseliste sammeln. Ähnlich wie Feedly oder FeedMe, umschaltbar zwischen Handy und Tablet.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700;800&display=swap">
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<div class="stage" data-device="phone">
+<aside class="intro">
+<h1>RSS Reader</h1>
+<p>Prototyp mit erfundenen Beispiel-News</p>
+<div class="devices" role="group" aria-label="Gerät">
+<button type="button" data-show="phone" aria-pressed="true">Handy</button>
+<button type="button" data-show="tablet" aria-pressed="false">Tablet</button>
+</div>
+<ul>
+<li><strong>Nach rechts wischen</strong> legt eine News in die Leseliste.</li>
+<li><strong>Nach links wischen</strong> blendet sie aus.</li>
+<li><strong>Nach 8 Swipes</strong>, davon 2 je Richtung, sortiert „Für dich“ nach deinen Vorlieben.</li>
+<li><strong>In den Einstellungen</strong> simulierst du WLAN, mobile Daten und Offline.</li>
+</ul>
+</aside>
+<div class="device"><div id="root"></div></div>
+</div>
+<script>/*__JS__*/</script>
+</body>
+</html>

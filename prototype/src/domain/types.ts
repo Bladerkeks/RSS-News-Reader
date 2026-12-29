@@ -1,0 +1,46 @@
+export interface Category {
+  id: string;
+  name: string;
+}
+
+export interface Source {
+  id: string;
+  categoryId: string;
+  name: string;
+  url: string;
+}
+
+export interface Article {
+  id: string;
+  sourceId: string;
+  title: string;
+  summary: string;
+  url: string;
+  /** Unix-Zeit in Millisekunden */
+  publishedAt: number;
+}
+
+/** saved = Leseliste, hidden = nicht interessant, done = aus der Leseliste entfernt */
+export type ArticleStatus = 'saved' | 'hidden' | 'done';
+
+export type RatingKind = 'like' | 'dislike' | 'open';
+
+/**
+ * Merkmale werden mitgespeichert, damit Gelerntes erhalten bleibt,
+ * wenn der Artikel später aufgeräumt wird.
+ */
+export interface Rating {
+  articleId: string;
+  kind: RatingKind;
+  at: number;
+  features: string[];
+}
+
+export type BackgroundRefresh = 'wifi' | 'any' | 'off';
+export type Network = 'wifi' | 'mobile' | 'none';
+export type SortMode = 'forYou' | 'newest' | 'oldest' | 'topic' | 'source';
+
+export interface Settings {
+  backgroundRefresh: BackgroundRefresh;
+  intervalHours: number;
+}
