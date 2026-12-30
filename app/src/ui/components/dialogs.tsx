@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
+import type { SilentSource } from '../../domain/importReport';
 import { parseSourceUrl } from '../../domain/sourceUrl';
 import type { Category, Source } from '../../domain/types';
 import { useTheme } from '../theme';
@@ -158,7 +159,42 @@ export function CategoryNameDialog(props: {
   );
 }
 
+export function ImportReportDialog(props: {
+  silent: SilentSource[];
+  busy: boolean;
+  onRepair: () => void;
+  onClose: () => void;
+}) {
+  const theme = useTheme();
+  const count = props.silent.length;
+  return (
+    <Dialog
+      title={`${count} ${count === 1 ? 'Quelle' : 'Quellen'} ohne News`}
+      submitLabel="Adressen suchen"
+      cancelLabel="Schließen"
+      busy={props.busy}
+      onSubmit={props.onRepair}
+      onClose={props.onClose}
+    >
+      <Text style={[styles.note, { color: theme.textMuted }]}>
+        Diese importierten Quellen liefern nichts Aktuelles. Die App kann über ihre Webseiten nach
+        neuen Feed-Adressen suchen. Das kann etwas dauern.
+      </Text>
+      {props.silent.map(({ source, error }) => (
+        <View key={source.id} style={styles.silent}>
+          <Text style={{ color: theme.text, fontSize: 15 }}>{source.name}</Text>
+          <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+            {error ?? 'Seit über 30 Tagen nichts Neues'}
+          </Text>
+        </View>
+      ))}
+    </Dialog>
+  );
+}
+
 const styles = StyleSheet.create({
+  note: { fontSize: 14, marginBottom: 12 },
+  silent: { paddingVertical: 4 },
   field: { gap: 4, marginBottom: 12 },
   label: { fontSize: 13, marginBottom: 4 },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, minHeight: 48, fontSize: 16 },

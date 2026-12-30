@@ -56,6 +56,7 @@ export type AppAction =
   | { type: 'suggestionsAdded'; categories: Category[]; sources: Source[] }
   | { type: 'sourcesImported'; categories: Category[]; sources: Source[] }
   | { type: 'sourceDeleted'; sourceId: string }
+  | { type: 'sourceRepaired'; source: Source; articles: Article[]; info: SourceFetchInfo }
   | { type: 'settingsChanged'; settings: Partial<Settings> }
   | { type: 'preferencesReset' }
   | { type: 'articlesRefreshed'; articles: Article[]; now: number }
@@ -164,6 +165,19 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ...state,
         categories: [...state.categories, ...missing.categories],
         sources: [...state.sources, ...missing.sources],
+      };
+    }
+    case 'sourceRepaired': {
+      // Inzwischen gelöschte Quellen bleiben gelöscht.
+      if (!state.sources.some((source) => source.id === action.source.id)) return state;
+      const known = new Set(state.articles.map((article) => article.id));
+      return {
+        ...state,
+        sources: state.sources.map((source) =>
+          source.id === action.source.id ? action.source : source,
+        ),
+        articles: [...state.articles, ...action.articles.filter((entry) => !known.has(entry.id))],
+        fetchInfo: { ...state.fetchInfo, [action.source.id]: action.info },
       };
     }
     case 'sourceDeleted':
