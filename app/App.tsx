@@ -22,19 +22,22 @@ import { openRepository } from './src/db/expoDb';
 import type { Repository } from './src/db/repository';
 import { DEFAULT_THRESHOLD, learningProgress } from './src/domain/preferences';
 import type { RefreshTrigger } from './src/domain/refreshPolicy';
+import { silentSources } from './src/domain/importReport';
+import type { SilentSource } from './src/domain/importReport';
 import { planImport } from './src/domain/opmlImport';
 import { missingSuggestions } from './src/domain/suggestions';
 import type { Article, Category, Source } from './src/domain/types';
 import { discoverFeed } from './src/feeds/discover';
 import { fetchFeed } from './src/feeds/fetcher';
 import { exportOpml, OpmlError, parseOpml } from './src/feeds/opml';
-import { appReducer } from './src/state/appState';
+import { repairSources } from './src/feeds/repair';
+import { appReducer, RETENTION_MS } from './src/state/appState';
 import { ALL_NEWS } from './src/state/selectors';
 import type { Scope } from './src/state/selectors';
 import { useAppStore } from './src/state/useAppStore';
 import { CategoryDrawer, DRAWER_WIDTH } from './src/ui/components/CategoryDrawer';
 import { Dialog } from './src/ui/components/Dialog';
-import { CategoryNameDialog, SourceDialog } from './src/ui/components/dialogs';
+import { CategoryNameDialog, ImportReportDialog, SourceDialog } from './src/ui/components/dialogs';
 import type { SourceDraft } from './src/ui/components/dialogs';
 import { Icon } from './src/ui/components/Icon';
 import type { IconName } from './src/ui/components/Icon';
@@ -63,6 +66,7 @@ type OpenDialog =
   | { kind: 'addSource'; categoryId: string | null }
   | { kind: 'editSource'; source: Source }
   | { kind: 'categoryName'; category: Category | null }
+  | { kind: 'importReport'; silent: SilentSource[]; siteUrls: Record<string, string> }
   | { kind: 'confirm'; title: string; text: string; submitLabel: string; onConfirm: () => void };
 
 export default function App() {
@@ -121,7 +125,8 @@ function Main({ repository }: { repository: Repository }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const isRefreshingRef = useRef(false);
+  const runningRefresh = useRef<Promise<void> | null>(null);
+  const [isRepairing, setIsRepairing] = useState(false);
   const skippedOffline = useRef(false);
   const isDocked = layout === 'expanded';
   const isReady = state !== null;
@@ -129,8 +134,9 @@ function Main({ repository }: { repository: Repository }) {
   const refresh = useCallback(
     async (trigger: RefreshTrigger) => {
       const current = getState();
-      if (!current || isRefreshingRef.current) return;
-      isRefreshingRef.current = true;
+      if (!current || runningRefresh.current) return;
+      let finish = () => {};
+      runningRefresh.current = new Promise<void>((resolve) => (finish = resolve));
       setIsRefreshing(true);
       try {
         const plan = await planRefresh(current, trigger, {
@@ -160,8 +166,9 @@ function Main({ repository }: { repository: Repository }) {
       } catch {
         show('Aktualisieren fehlgeschlagen, bitte später erneut versuchen');
       } finally {
-        isRefreshingRef.current = false;
+        runningRefresh.current = null;
         setIsRefreshing(false);
+        finish();
       }
     },
     [dispatch, getState, show],
@@ -312,14 +319,51 @@ function Main({ repository }: { repository: Repository }) {
       });
       dispatch({ type: 'sourcesImported', categories: plan.categories, sources: plan.sources });
       const added = next.sources.length - before;
-      show(
-        added === 0
-          ? 'Nichts Neues in der Datei'
-          : `${countLabel(added, 'Quelle', 'Quellen')} importiert${plan.skipped > 0 ? `, ${plan.skipped} übersprungen` : ''}`,
-      );
-      if (added > 0) void refresh('manual');
+      const notes = [
+        added === 0 ? 'Nichts Neues' : `${countLabel(added, 'Quelle', 'Quellen')} importiert`,
+        plan.duplicates > 0 ? `${plan.duplicates} schon vorhanden` : '',
+        plan.skipped > 0 ? `${plan.skipped} übersprungen` : '',
+      ];
+      show(notes.filter(Boolean).join(', '));
+      if (added > 0) void reportImport(plan.sources, plan.siteUrls);
     } catch (error) {
       show(error instanceof OpmlError ? error.message : 'Die Datei lässt sich nicht lesen');
+    }
+  };
+
+  const reportImport = async (imported: Source[], siteUrls: Record<string, string>) => {
+    // Ein schon laufender Abruf kennt die neuen Quellen noch nicht.
+    await runningRefresh.current;
+    await refresh('manual');
+    const current = getState();
+    if (!current) return;
+    const silent = silentSources(new Set(imported.map((source) => source.id)), current);
+    // Einen offenen Dialog nicht verdrängen.
+    if (silent.length > 0) setDialog((open) => open ?? { kind: 'importReport', silent, siteUrls });
+  };
+
+  const repairImport = async (silent: SilentSource[], siteUrls: Record<string, string>) => {
+    if ((await currentNetwork()) === 'none')
+      return show('Keine Verbindung, es wird nichts geladen');
+    setIsRepairing(true);
+    try {
+      const repaired = await repairSources(
+        silent.map((entry) => entry.source),
+        siteUrls,
+        getState()?.sources ?? [],
+        { fetch: globalThis.fetch, now: Date.now, maxAgeMs: RETENTION_MS },
+      );
+      repaired.forEach((entry) => dispatch({ type: 'sourceRepaired', ...entry }));
+      const left = silent.length - repaired.length;
+      show(
+        `${countLabel(repaired.length, 'Quelle', 'Quellen')} repariert` +
+          (left > 0 ? `, ${left} weiterhin ohne News` : ''),
+      );
+      setDialog((open) => (open?.kind === 'importReport' ? null : open));
+    } catch {
+      show('Die Suche hat nicht geklappt');
+    } finally {
+      setIsRepairing(false);
     }
   };
 
@@ -562,6 +606,14 @@ function Main({ repository }: { repository: Repository }) {
           category={dialog.category}
           categories={state.categories}
           onSave={(name) => saveCategoryName(dialog.category, name)}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'importReport' && (
+        <ImportReportDialog
+          silent={dialog.silent}
+          busy={isRepairing}
+          onRepair={() => void repairImport(dialog.silent, dialog.siteUrls)}
           onClose={() => setDialog(null)}
         />
       )}

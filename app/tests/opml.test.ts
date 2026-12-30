@@ -44,6 +44,7 @@ describe('OPML importieren', () => {
     const groups = [...parseOpml(sample), { name: 'Kaputt', feeds: [{ name: 'x', url: '???' }] }];
     const plan = planImport(groups, [], ids());
     assert.equal(plan.skipped, 2);
+    assert.equal(plan.duplicates, 0);
     assert.deepEqual(
       plan.categories.map((category) => category.name),
       ['Technik', 'Importiert'],
@@ -78,6 +79,13 @@ describe('OPML importieren', () => {
     assert.equal(next.sources.length, state.sources.length + 1);
     assert.equal(next.sources.at(-1)?.categoryId, 'ai');
     assert.equal(next.hasSuggestions, undefined);
+    assert.equal(plan.duplicates, 1);
+    assert.equal(plan.skipped, 0);
+  });
+  it('merkt sich die Webseite je Quelle', () => {
+    const xml = `<opml><body><outline text="A" xmlUrl="https://a.example/feed" htmlUrl="https://a.example/"/></body></opml>`;
+    const plan = planImport(parseOpml(xml), [], ids());
+    assert.deepEqual(plan.siteUrls, { [plan.sources[0]?.id ?? '']: 'https://a.example/' });
   });
 });
 

@@ -6,6 +6,8 @@ export const DEFAULT_IMPORT_CATEGORY = 'Importiert';
 export interface OpmlFeed {
   name: string;
   url: string;
+  /** Adresse der zugehörigen Webseite (`htmlUrl`), falls die Datei eine nennt. */
+  siteUrl?: string;
 }
 
 export interface OpmlGroup {
@@ -47,7 +49,8 @@ export function parseOpml(xml: string): OpmlGroup[] {
       const url = String(node['@_xmlUrl'] ?? node['@_xmlurl'] ?? '').trim();
       const name = String(node['@_title'] ?? node['@_text'] ?? '').trim();
       if (url) {
-        const feed = { name: name || url, url };
+        const siteUrl = String(node['@_htmlUrl'] ?? node['@_htmlurl'] ?? '').trim();
+        const feed: OpmlFeed = { name: name || url, url, ...(siteUrl && { siteUrl }) };
         if (groupName === null) loose.push(feed);
         else groupFor(groups, groupName).feeds.push(feed);
       }

@@ -14,6 +14,7 @@ import { useTheme } from '../theme';
 interface Props {
   title: string;
   submitLabel?: string;
+  cancelLabel?: string;
   danger?: boolean;
   busy?: boolean;
   canSubmit?: boolean;
@@ -50,7 +51,7 @@ export function Dialog(props: Props) {
             {props.children}
           </ScrollView>
           <View style={styles.actions}>
-            <Button label="Abbrechen" onPress={props.onClose} />
+            <Button label={props.cancelLabel ?? 'Abbrechen'} onPress={props.onClose} />
             <Button
               label={props.busy ? 'Einen Moment …' : (props.submitLabel ?? 'Speichern')}
               kind={props.danger ? 'danger' : 'primary'}

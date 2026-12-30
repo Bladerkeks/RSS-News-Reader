@@ -3,13 +3,17 @@ import { parseSourceUrl } from './sourceUrl.ts';
 
 export interface ImportGroup {
   name: string;
-  feeds: { name: string; url: string }[];
+  feeds: { name: string; url: string; siteUrl?: string }[];
 }
 
 export interface ImportPlan {
   categories: Category[];
   sources: Source[];
-  /** Ungültige Adressen, Reddit und Dubletten innerhalb der Datei */
+  /** Webseite je neuer Quellen-ID, soweit die Datei eine nennt */
+  siteUrls: Record<string, string>;
+  /** Feeds, die es schon gibt oder die doppelt in der Datei stehen */
+  duplicates: number;
+  /** Ungültige Adressen und Reddit */
   skipped: number;
 }
 
@@ -24,6 +28,8 @@ export function planImport(
 ): ImportPlan {
   const categories: Category[] = [];
   const sources: Source[] = [];
+  const siteUrls: Record<string, string> = {};
+  let duplicates = 0;
   let skipped = 0;
   for (const group of groups) {
     const category: Category = { id: `category-${newId()}`, name: group.name };
@@ -31,12 +37,15 @@ export function planImport(
     for (const feed of group.feeds) {
       const parsed = parseSourceUrl(feed.url, [...existing, ...sources]);
       if (!parsed.ok) {
-        skipped += 1;
+        if (parsed.reason === 'duplicate') duplicates += 1;
+        else skipped += 1;
         continue;
       }
       used = true;
+      const id = `source-${newId()}`;
+      if (feed.siteUrl) siteUrls[id] = feed.siteUrl;
       sources.push({
-        id: `source-${newId()}`,
+        id,
         categoryId: category.id,
         name: feed.name,
         url: parsed.url,
@@ -44,5 +53,5 @@ export function planImport(
     }
     if (used) categories.push(category);
   }
-  return { categories, sources, skipped };
+  return { categories, sources, siteUrls, duplicates, skipped };
 }
