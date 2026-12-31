@@ -47,7 +47,11 @@ export type SortMode = 'forYou' | 'newest' | 'oldest' | 'topic' | 'source';
 export const MAX_AGE_CHOICES = [1, 3, 5, 7] as const;
 export type MaxAgeDays = (typeof MAX_AGE_CHOICES)[number];
 
+/** Hinweise über der News-Liste, die man ausblenden kann */
+export type Notice = 'broken' | 'slow';
+
 export interface Settings {
+  hiddenNotices?: Notice[];
   /** Ältere News werden entfernt, außer in der Leseliste */
   maxAgeDays: MaxAgeDays;
   backgroundRefresh: BackgroundRefresh;

@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DEFAULT_THRESHOLD, learningProgress } from '../../domain/preferences';
 import { MAX_AGE_CHOICES } from '../../domain/types';
-import type { BackgroundRefresh, Settings } from '../../domain/types';
+import type { BackgroundRefresh, Notice, Settings } from '../../domain/types';
 import type { AppState } from '../../state/appState';
 import { Button, Chip, Heading } from '../components/Controls';
 import { useTheme } from '../theme';
@@ -13,6 +13,10 @@ const MODES: [BackgroundRefresh, string][] = [
   ['off', 'Aus'],
 ];
 const INTERVALS = [1, 2, 4, 8, 12, 24];
+const NOTICES: [Notice, string][] = [
+  ['broken', 'Quellen ohne News'],
+  ['slow', 'Langsame Quellen'],
+];
 
 export function SettingsScreen(props: {
   state: AppState;
@@ -22,6 +26,7 @@ export function SettingsScreen(props: {
   const { state } = props;
   const { settings } = state;
   const theme = useTheme();
+  const hidden = settings.hiddenNotices ?? [];
   const progress = learningProgress(state.ratings, DEFAULT_THRESHOLD);
   const missing = Math.max(
     DEFAULT_THRESHOLD.minSwipes - progress.swipes,
@@ -80,6 +85,28 @@ export function SettingsScreen(props: {
               label={days === 1 ? 'Nach 1 Tag' : `Nach ${days} Tagen`}
               isActive={settings.maxAgeDays === days}
               onPress={() => props.onChange({ maxAgeDays: days })}
+            />
+          ))}
+        </View>
+      </Section>
+
+      <Section title="Hinweise auf der News-Seite">
+        <Text style={{ color: theme.textMuted }}>
+          Markierte Hinweise werden angezeigt. Antippen blendet sie aus oder wieder ein.
+        </Text>
+        <View style={styles.chips}>
+          {NOTICES.map(([notice, label]) => (
+            <Chip
+              key={notice}
+              label={label}
+              isActive={!hidden.includes(notice)}
+              onPress={() =>
+                props.onChange({
+                  hiddenNotices: hidden.includes(notice)
+                    ? hidden.filter((entry) => entry !== notice)
+                    : [...hidden, notice],
+                })
+              }
             />
           ))}
         </View>
