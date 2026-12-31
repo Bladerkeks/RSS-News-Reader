@@ -1,5 +1,10 @@
 import type { Article, Source, SourceFetchInfo } from '../domain/types.ts';
-import { DEFAULT_CONCURRENCY, fetchFeed } from './fetcher.ts';
+import {
+  BROKEN_AFTER_FAILURES,
+  BROKEN_TIMEOUT_MS,
+  DEFAULT_CONCURRENCY,
+  fetchFeed,
+} from './fetcher.ts';
 import type { FeedOutcome, FetchDeps } from './fetcher.ts';
 
 export interface SourceOutcome {
@@ -22,6 +27,7 @@ export async function refreshSources(
   infos: Readonly<Record<string, SourceFetchInfo>>,
   deps: FetchDeps,
   concurrency = DEFAULT_CONCURRENCY,
+  onArticles?: (articles: Article[]) => void,
 ): Promise<RefreshSummary> {
   const outcomes: SourceOutcome[] = new Array(sources.length);
   let next = 0;
@@ -29,8 +35,16 @@ export async function refreshSources(
     while (next < sources.length) {
       const index = next++;
       const source = sources[index];
-      if (source)
-        outcomes[index] = { source, outcome: await fetchFeed(source, infos[source.id], deps) };
+      if (!source) continue;
+      const info = infos[source.id];
+      const isBroken = (info?.failures ?? 0) >= BROKEN_AFTER_FAILURES;
+      const outcome = await fetchFeed(
+        source,
+        info,
+        isBroken ? { ...deps, timeoutMs: BROKEN_TIMEOUT_MS } : deps,
+      );
+      outcomes[index] = { source, outcome };
+      if (outcome.kind === 'ok') onArticles?.(outcome.articles);
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, sources.length) }, worker));

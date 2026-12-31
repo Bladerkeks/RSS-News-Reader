@@ -4,6 +4,8 @@ export interface Category {
 }
 
 export interface Source {
+  /** Vorübergehend stumm: keine News anzeigen und nichts abrufen */
+  muted?: boolean;
   id: string;
   categoryId: string;
   name: string;
@@ -53,4 +55,6 @@ export interface SourceFetchInfo {
   /** Fehler in Folge seit dem letzten Erfolg */
   failures: number;
   lastError: string | null;
+  /** Dauer der letzten Abrufe in Millisekunden, der neueste zuletzt */
+  durations?: number[];
 }

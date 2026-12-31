@@ -53,12 +53,14 @@ export type AppAction =
   | { type: 'categoryDeleted'; categoryId: string }
   | { type: 'sourceAdded'; source: Source; articles: Article[] }
   | { type: 'sourceUpdated'; source: Source }
+  | { type: 'sourceMuted'; sourceId: string; muted: boolean }
   | { type: 'suggestionsAdded'; categories: Category[]; sources: Source[] }
   | { type: 'sourcesImported'; categories: Category[]; sources: Source[] }
   | { type: 'sourceDeleted'; sourceId: string }
   | { type: 'sourceRepaired'; source: Source; articles: Article[]; info: SourceFetchInfo }
   | { type: 'settingsChanged'; settings: Partial<Settings> }
   | { type: 'preferencesReset' }
+  | { type: 'articlesArrived'; articles: Article[] }
   | { type: 'articlesRefreshed'; articles: Article[]; now: number }
   | { type: 'sourcesFetched'; results: SourceFetchResult[]; now: number }
   | { type: 'stateReplaced'; state: AppState };
@@ -150,6 +152,13 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           source.id === action.source.id ? action.source : source,
         ),
       };
+    case 'sourceMuted':
+      return {
+        ...state,
+        sources: state.sources.map((source) =>
+          source.id === action.sourceId ? { ...source, muted: action.muted } : source,
+        ),
+      };
     case 'suggestionsAdded': {
       const missing = missingSuggestions(state, action);
       return {
@@ -186,6 +195,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return { ...state, settings: { ...state.settings, ...action.settings } };
     case 'preferencesReset':
       return { ...state, ratings: [], undo: null };
+    case 'articlesArrived': {
+      // Zwischenstand eines laufenden Abrufs; Quellen können inzwischen gelöscht sein.
+      const known = new Set(state.articles.map((article) => article.id));
+      const sources = new Set(state.sources.map((source) => source.id));
+      const incoming = action.articles.filter(
+        (article) => !known.has(article.id) && sources.has(article.sourceId),
+      );
+      return { ...state, articles: [...state.articles, ...incoming] };
+    }
     case 'articlesRefreshed': {
       const known = new Set(state.articles.map((article) => article.id));
       const incoming = action.articles.filter((article) => !known.has(article.id));

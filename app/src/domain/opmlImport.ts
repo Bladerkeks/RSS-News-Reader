@@ -17,6 +17,9 @@ export interface ImportPlan {
   skipped: number;
 }
 
+/** Mehr Quellen kann die App nicht sinnvoll abrufen. */
+export const MAX_IMPORT_FEEDS = 1_000;
+
 /**
  * Macht aus gelesenen OPML-Gruppen neue Kategorien und Quellen mit frischen IDs.
  * Was es schon gibt, filtert anschließend `missingSuggestions` im Reducer.
@@ -35,6 +38,10 @@ export function planImport(
     const category: Category = { id: `category-${newId()}`, name: group.name };
     let used = false;
     for (const feed of group.feeds) {
+      if (sources.length >= MAX_IMPORT_FEEDS) {
+        skipped += 1;
+        continue;
+      }
       const parsed = parseSourceUrl(feed.url, [...existing, ...sources]);
       if (!parsed.ok) {
         if (parsed.reason === 'duplicate') duplicates += 1;

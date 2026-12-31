@@ -2,7 +2,7 @@ import * as Crypto from 'expo-crypto';
 import * as Network from 'expo-network';
 import * as WebBrowser from 'expo-web-browser';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState as RnAppState,
@@ -22,23 +22,25 @@ import { openRepository } from './src/db/expoDb';
 import type { Repository } from './src/db/repository';
 import { DEFAULT_THRESHOLD, learningProgress } from './src/domain/preferences';
 import type { RefreshTrigger } from './src/domain/refreshPolicy';
+import { slowSources } from './src/domain/fetchStats';
 import { silentSources } from './src/domain/importReport';
 import type { SilentSource } from './src/domain/importReport';
 import { planImport } from './src/domain/opmlImport';
 import { missingSuggestions } from './src/domain/suggestions';
 import type { Article, Category, Source } from './src/domain/types';
 import { discoverFeed } from './src/feeds/discover';
-import { fetchFeed } from './src/feeds/fetcher';
+import { BROKEN_AFTER_FAILURES, fetchFeed } from './src/feeds/fetcher';
 import { exportOpml, OpmlError, parseOpml } from './src/feeds/opml';
 import { repairSources } from './src/feeds/repair';
 import { appReducer, RETENTION_MS } from './src/state/appState';
-import { ALL_NEWS } from './src/state/selectors';
+import { ALL_NEWS, unreadBySource, withoutMuted } from './src/state/selectors';
 import type { Scope } from './src/state/selectors';
 import { useAppStore } from './src/state/useAppStore';
 import { CategoryDrawer, DRAWER_WIDTH } from './src/ui/components/CategoryDrawer';
 import { Dialog } from './src/ui/components/Dialog';
 import { CategoryNameDialog, ImportReportDialog, SourceDialog } from './src/ui/components/dialogs';
 import type { SourceDraft } from './src/ui/components/dialogs';
+import { ErrorBoundary } from './src/ui/components/ErrorBoundary';
 import { Icon } from './src/ui/components/Icon';
 import type { IconName } from './src/ui/components/Icon';
 import { Toast } from './src/ui/components/Toast';
@@ -50,7 +52,7 @@ import { useToast } from './src/ui/hooks/useToast';
 import { FeedScreen } from './src/ui/screens/FeedScreen';
 import { SavedScreen } from './src/ui/screens/SavedScreen';
 import { SettingsScreen } from './src/ui/screens/SettingsScreen';
-import { BROKEN_AFTER_FAILURES, SourcesScreen } from './src/ui/screens/SourcesScreen';
+import { SourcesScreen } from './src/ui/screens/SourcesScreen';
 import { useTheme } from './src/ui/theme';
 
 type Tab = 'news' | 'saved' | 'sources' | 'settings';
@@ -72,7 +74,9 @@ type OpenDialog =
 export default function App() {
   return (
     <SafeAreaProvider>
-      <Root />
+      <ErrorBoundary>
+        <Root />
+      </ErrorBoundary>
     </SafeAreaProvider>
   );
 }
@@ -117,8 +121,12 @@ function Main({ repository }: { repository: Repository }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { layout, width } = useLayout();
-  const { state, dispatch, reload, getState } = useAppStore(repository);
   const { toast, show, hide } = useToast();
+  const reportSaveError = useCallback(
+    () => show('Speichern fehlgeschlagen. Ist noch Speicherplatz frei?'),
+    [show],
+  );
+  const { state, loadError, dispatch, reload, getState } = useAppStore(repository, reportSaveError);
   const [tab, setTab] = useState<Tab>('news');
   const [scope, setScope] = useState<Scope>(ALL_NEWS);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -143,6 +151,7 @@ function Main({ repository }: { repository: Repository }) {
           network: currentNetwork,
           fetch: globalThis.fetch,
           now: Date.now,
+          onEarly: dispatch,
         });
         skippedOffline.current = plan.status === 'skipped' && plan.reason === 'offline';
         if (plan.status === 'skipped') {
@@ -209,6 +218,10 @@ function Main({ repository }: { repository: Repository }) {
     if (settings) void syncBackgroundRefresh(settings);
   }, [settings]);
 
+  const sources = state?.sources;
+  const articles = state?.articles;
+  const active = useMemo(() => withoutMuted(sources ?? [], articles ?? []), [sources, articles]);
+
   const closeOverlays = useCallback(() => {
     if (isDrawerOpen) return setIsDrawerOpen(false);
     setTab('news');
@@ -218,7 +231,13 @@ function Main({ repository }: { repository: Repository }) {
   if (!state) {
     return (
       <Centered>
-        <ActivityIndicator size="large" color={theme.primary} />
+        {loadError ? (
+          <Text style={{ color: theme.text, textAlign: 'center' }}>
+            Die Daten lassen sich nicht laden: {loadError}
+          </Text>
+        ) : (
+          <ActivityIndicator size="large" color={theme.primary} />
+        )}
       </Centered>
     );
   }
@@ -310,9 +329,11 @@ function Main({ repository }: { repository: Repository }) {
     try {
       const text = await pickOpmlText();
       if (text === null) return;
-      const plan = planImport(parseOpml(text), state.sources, newId);
-      const before = state.sources.length;
-      const next = appReducer(state, {
+      // Während der Dateiauswahl kann neu geladen worden sein.
+      const current = getState() ?? state;
+      const plan = planImport(parseOpml(text), current.sources, newId);
+      const before = current.sources.length;
+      const next = appReducer(current, {
         type: 'sourcesImported',
         categories: plan.categories,
         sources: plan.sources,
@@ -375,10 +396,14 @@ function Main({ repository }: { repository: Repository }) {
     }
   };
 
-  const brokenSources = state.sources.filter(
+  /** Was angezeigt wird: stumme Quellen fehlen samt ihren News. */
+  const shown = { ...state, ...active };
+  const brokenSources = shown.sources.filter(
     (source) => (state.fetchInfo[source.id]?.failures ?? 0) >= BROKEN_AFTER_FAILURES,
   ).length;
   const savedCount = Object.values(state.status).filter((status) => status === 'saved').length;
+  const newCount = [...unreadBySource(shown).values()].reduce((sum, count) => sum + count, 0);
+  const badges: Partial<Record<Tab, number>> = { news: newCount, saved: savedCount };
   const isMenuOpen = isDocked ? isSidebarOpen : isDrawerOpen;
   const tabBarHeight = 64 + insets.bottom;
   const feedWidth = width - (isDocked && isSidebarOpen && tab === 'news' ? DRAWER_WIDTH : 0);
@@ -393,7 +418,7 @@ function Main({ repository }: { repository: Repository }) {
       <View style={styles.body}>
         {tab === 'news' && isDocked && isSidebarOpen && (
           <CategoryDrawer
-            state={state}
+            state={shown}
             scope={scope}
             isDocked
             onSelect={setScope}
@@ -404,12 +429,13 @@ function Main({ repository }: { repository: Repository }) {
         <View style={styles.flex}>
           {tab === 'news' && (
             <FeedScreen
-              state={state}
+              state={shown}
               now={now}
               scope={scope}
               width={feedWidth}
               isRefreshing={isRefreshing}
               brokenSources={brokenSources}
+              slowSources={slowSources(shown.sources, state.fetchInfo)}
               onToggleCategories={() => {
                 hide();
                 if (isDocked) setIsSidebarOpen(!isSidebarOpen);
@@ -448,6 +474,13 @@ function Main({ repository }: { repository: Repository }) {
               onAddSource={(categoryId) => setDialog({ kind: 'addSource', categoryId })}
               onRename={(category) => setDialog({ kind: 'categoryName', category })}
               onEditSource={(source) => setDialog({ kind: 'editSource', source })}
+              onToggleMute={(source) => {
+                const muted = !source.muted;
+                if (muted && scope.sourceId === source.id) setScope({ ...scope, sourceId: null });
+                dispatch({ type: 'sourceMuted', sourceId: source.id, muted });
+                show(`${source.name} ${muted ? 'stumm geschaltet' : 'wieder eingeschaltet'}`);
+                if (!muted) void refresh('manual');
+              }}
               onAddSuggestions={() => {
                 dispatch({ type: 'suggestionsAdded', ...suggestions });
                 show('Vorschläge ergänzt');
@@ -515,6 +548,7 @@ function Main({ repository }: { repository: Repository }) {
       >
         {TABS.map(([id, label, icon]) => {
           const isActive = id === tab;
+          const badge = badges[id] ?? 0;
           return (
             <Pressable
               key={id}
@@ -533,10 +567,10 @@ function Main({ repository }: { repository: Repository }) {
                 ]}
               >
                 <Icon name={icon} color={isActive ? theme.onPrimaryContainer : theme.textMuted} />
-                {id === 'saved' && savedCount > 0 && (
+                {badge > 0 && (
                   <View style={[styles.badge, { backgroundColor: theme.primary }]}>
                     <Text style={{ color: theme.onPrimary, fontSize: 10, fontWeight: '700' }}>
-                      {savedCount}
+                      {badge}
                     </Text>
                   </View>
                 )}
@@ -551,7 +585,7 @@ function Main({ repository }: { repository: Repository }) {
 
       {tab === 'news' && !isDocked && isMenuOpen && (
         <CategoryDrawer
-          state={state}
+          state={shown}
           scope={scope}
           isDocked={false}
           onSelect={(selected) => {

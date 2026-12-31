@@ -1,10 +1,9 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { averageDuration, isSlow } from '../../domain/fetchStats';
+import { BROKEN_AFTER_FAILURES } from '../../feeds/fetcher';
 import type { Category, Source, SourceFetchInfo } from '../../domain/types';
 import { Button, IconButton } from '../components/Controls';
 import { useTheme } from '../theme';
-
-/** Ab so vielen Fehlern in Folge gilt eine Quelle als defekt. */
-export const BROKEN_AFTER_FAILURES = 3;
 
 interface Props {
   categories: Category[];
@@ -16,6 +15,7 @@ interface Props {
   onRename: (category: Category) => void;
   onDeleteCategory: (category: Category) => void;
   onEditSource: (source: Source) => void;
+  onToggleMute: (source: Source) => void;
   onDeleteSource: (source: Source) => void;
   onAddSuggestions: () => void;
   onImport: () => void;
@@ -84,16 +84,31 @@ export function SourcesScreen(props: Props) {
             {sources.map((source) => {
               const info = props.fetchInfo[source.id];
               const isBroken = (info?.failures ?? 0) >= BROKEN_AFTER_FAILURES;
+              const duration = averageDuration(info);
+              const slowColor = !source.muted && isSlow(info) ? theme.warning : null;
+              const nameColor = source.muted ? theme.textMuted : (slowColor ?? theme.text);
               return (
                 <View key={source.id} style={styles.source}>
                   <View style={styles.sourceText}>
-                    <Text numberOfLines={1} style={{ color: theme.text, fontSize: 16 }}>
-                      {source.name}
-                    </Text>
+                    <View style={styles.nameRow}>
+                      <Text numberOfLines={1} style={[styles.name, { color: nameColor }]}>
+                        {source.name}
+                      </Text>
+                      {duration !== null && (
+                        <Text style={{ color: slowColor ?? theme.textMuted, fontSize: 12 }}>
+                          ({duration} ms)
+                        </Text>
+                      )}
+                    </View>
                     <Text numberOfLines={1} style={{ color: theme.textMuted, fontSize: 12 }}>
                       {source.url}
                     </Text>
-                    {info && info.failures > 0 && (
+                    {source.muted && (
+                      <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                        Stumm: wird nicht angezeigt und nicht abgerufen
+                      </Text>
+                    )}
+                    {!source.muted && info && info.failures > 0 && (
                       <Text
                         style={{ color: isBroken ? theme.danger : theme.textMuted, fontSize: 12 }}
                       >
@@ -103,6 +118,11 @@ export function SourcesScreen(props: Props) {
                       </Text>
                     )}
                   </View>
+                  <IconButton
+                    icon={source.muted ? 'volume-off' : 'volume-up'}
+                    label={`${source.name} ${source.muted ? 'wieder einschalten' : 'stumm schalten'}`}
+                    onPress={() => props.onToggleMute(source)}
+                  />
                   <IconButton
                     icon="edit"
                     label={`${source.name} bearbeiten`}
@@ -150,4 +170,6 @@ const styles = StyleSheet.create({
   groupTitle: { flex: 1, fontSize: 17, fontWeight: '600' },
   source: { flexDirection: 'row', alignItems: 'center', minHeight: 56 },
   sourceText: { flex: 1, gap: 1 },
+  nameRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  name: { flexShrink: 1, fontSize: 16 },
 });

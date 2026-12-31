@@ -1,6 +1,6 @@
 import { shouldRefresh } from '../domain/refreshPolicy.ts';
 import type { RefreshTrigger } from '../domain/refreshPolicy.ts';
-import type { Network, Source } from '../domain/types.ts';
+import type { Article, Network, Source } from '../domain/types.ts';
 import { refreshSources } from '../feeds/refresh.ts';
 import type { FetchFn } from '../feeds/fetcher.ts';
 import type { AppAction, AppState } from '../state/appState.ts';
@@ -15,7 +15,15 @@ export interface RefreshEnvironment {
    * würde jeder zweite Lauf knapp zu früh kommen und ausfallen.
    */
   backgroundSlackMs?: number;
+  /**
+   * Bekommt einmal vorab, was nach earlyAfterMs schon da ist, damit wenige langsame
+   * Quellen nicht alle anderen News aufhalten.
+   */
+  onEarly?: (action: AppAction) => void;
+  earlyAfterMs?: number;
 }
+
+const EARLY_AFTER_MS = 2_000;
 
 export type RefreshPlan =
   | { status: 'skipped'; reason: 'offline' | 'policy' }
@@ -41,11 +49,22 @@ export async function planRefresh(
   });
   if (!allowed) return { status: 'skipped', reason: network === 'none' ? 'offline' : 'policy' };
 
-  const summary = await refreshSources(state.sources, state.fetchInfo, {
-    fetch: env.fetch,
-    now: env.now,
-  });
   const known = new Set(state.articles.map((article) => article.id));
+  const arrived: Article[] = [];
+  const timer =
+    env.onEarly &&
+    setTimeout(() => {
+      const articles = arrived.filter((article) => !known.has(article.id));
+      if (articles.length > 0) env.onEarly?.({ type: 'articlesArrived', articles });
+    }, env.earlyAfterMs ?? EARLY_AFTER_MS);
+  const summary = await refreshSources(
+    state.sources.filter((source) => !source.muted),
+    state.fetchInfo,
+    { fetch: env.fetch, now: env.now },
+    undefined,
+    (articles) => arrived.push(...articles),
+  );
+  clearTimeout(timer);
   return {
     status: 'done',
     newArticles: summary.articles.filter((article) => !known.has(article.id)).length,

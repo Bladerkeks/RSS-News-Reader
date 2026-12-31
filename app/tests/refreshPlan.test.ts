@@ -78,3 +78,22 @@ describe('Aktualisierungsplan', () => {
     );
   });
 });
+
+describe('Zwischenstand', () => {
+  it('liefert schnelle Quellen vorab, während eine langsame noch lädt', async () => {
+    const state = createState({ articles: [] });
+    const early: number[] = [];
+    const fast = env('wifi');
+    const plan = await planRefresh(state, 'open', {
+      ...fast,
+      fetch: async (url) => {
+        if (!url.includes('modellwerk')) await new Promise((done) => setTimeout(done, 60));
+        return fast.fetch(url);
+      },
+      earlyAfterMs: 20,
+      onEarly: (action) => early.push(appReducer(state, action).articles.length),
+    });
+    assert.deepEqual(early, [2]);
+    assert.equal(plan.status === 'done' && plan.newArticles, 2);
+  });
+});
