@@ -5,7 +5,6 @@ import type {
   Rating,
   RatingKind,
   Settings,
-  Source,
   SourceFetchInfo,
 } from '../domain/types.ts';
 import { STATE_VERSION } from '../state/appState.ts';
@@ -59,8 +58,8 @@ export class Repository {
     const { db } = this;
     const [categories, sources, articles, ratings, fetchInfo, meta] = await Promise.all([
       db.all<Category>('SELECT id, name FROM categories ORDER BY position'),
-      db.all<Omit<Source, 'categoryId'> & { category_id: string }>(
-        'SELECT id, category_id, name, url FROM sources ORDER BY position',
+      db.all<{ id: string; category_id: string; name: string; url: string; muted: number }>(
+        'SELECT id, category_id, name, url, muted FROM sources ORDER BY position',
       ),
       db.all<ArticleRow>('SELECT * FROM articles'),
       db.all<{ article_id: string; kind: RatingKind; at: number; features: string }>(
@@ -89,6 +88,7 @@ export class Repository {
         categoryId: row.category_id,
         name: row.name,
         url: row.url,
+        ...(row.muted === 1 && { muted: true }),
       })),
       articles: articles.map(toArticle),
       status: Object.fromEntries(
@@ -142,8 +142,8 @@ export class Repository {
         await db.run('DELETE FROM sources');
         for (const [index, source] of next.sources.entries()) {
           await db.run(
-            'INSERT INTO sources (id, category_id, name, url, position) VALUES (?, ?, ?, ?, ?)',
-            [source.id, source.categoryId, source.name, source.url, index],
+            'INSERT INTO sources (id, category_id, name, url, position, muted) VALUES (?, ?, ?, ?, ?, ?)',
+            [source.id, source.categoryId, source.name, source.url, index, source.muted ? 1 : 0],
           );
         }
       }

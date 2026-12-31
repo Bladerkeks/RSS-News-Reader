@@ -15,6 +15,7 @@ interface Props {
   onRename: (category: Category) => void;
   onDeleteCategory: (category: Category) => void;
   onEditSource: (source: Source) => void;
+  onToggleMute: (source: Source) => void;
   onDeleteSource: (source: Source) => void;
   onAddSuggestions: () => void;
   onImport: () => void;
@@ -84,15 +85,13 @@ export function SourcesScreen(props: Props) {
               const info = props.fetchInfo[source.id];
               const isBroken = (info?.failures ?? 0) >= BROKEN_AFTER_FAILURES;
               const duration = averageDuration(info);
-              const slowColor = isSlow(info) ? theme.warning : null;
+              const slowColor = !source.muted && isSlow(info) ? theme.warning : null;
+              const nameColor = source.muted ? theme.textMuted : (slowColor ?? theme.text);
               return (
                 <View key={source.id} style={styles.source}>
                   <View style={styles.sourceText}>
                     <View style={styles.nameRow}>
-                      <Text
-                        numberOfLines={1}
-                        style={[styles.name, { color: slowColor ?? theme.text }]}
-                      >
+                      <Text numberOfLines={1} style={[styles.name, { color: nameColor }]}>
                         {source.name}
                       </Text>
                       {duration !== null && (
@@ -104,7 +103,12 @@ export function SourcesScreen(props: Props) {
                     <Text numberOfLines={1} style={{ color: theme.textMuted, fontSize: 12 }}>
                       {source.url}
                     </Text>
-                    {info && info.failures > 0 && (
+                    {source.muted && (
+                      <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                        Stumm: wird nicht angezeigt und nicht abgerufen
+                      </Text>
+                    )}
+                    {!source.muted && info && info.failures > 0 && (
                       <Text
                         style={{ color: isBroken ? theme.danger : theme.textMuted, fontSize: 12 }}
                       >
@@ -114,6 +118,11 @@ export function SourcesScreen(props: Props) {
                       </Text>
                     )}
                   </View>
+                  <IconButton
+                    icon={source.muted ? 'volume-off' : 'volume-up'}
+                    label={`${source.name} ${source.muted ? 'wieder einschalten' : 'stumm schalten'}`}
+                    onPress={() => props.onToggleMute(source)}
+                  />
                   <IconButton
                     icon="edit"
                     label={`${source.name} bearbeiten`}

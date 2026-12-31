@@ -19,6 +19,19 @@ export function isInScope(
   return sources.get(article.sourceId)?.categoryId === scope.categoryId;
 }
 
+/**
+ * Quellen und News ohne die stumm geschalteten. Ist keine stumm, kommen dieselben Listen
+ * zurück: die Feed-Ansicht sortiert neu, sobald sich eine davon ändert.
+ */
+export function withoutMuted(sources: Source[], articles: Article[]) {
+  const muted = new Set(sources.filter((source) => source.muted).map((source) => source.id));
+  if (muted.size === 0) return { sources, articles };
+  return {
+    sources: sources.filter((source) => !muted.has(source.id)),
+    articles: articles.filter((article) => !muted.has(article.sourceId)),
+  };
+}
+
 /** Ungelesene News je Quelle, ohne bereits weggewischte. */
 export function unreadBySource(state: AppState): Map<string, number> {
   const read = new Set(state.readIds);

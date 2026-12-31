@@ -53,6 +53,7 @@ export type AppAction =
   | { type: 'categoryDeleted'; categoryId: string }
   | { type: 'sourceAdded'; source: Source; articles: Article[] }
   | { type: 'sourceUpdated'; source: Source }
+  | { type: 'sourceMuted'; sourceId: string; muted: boolean }
   | { type: 'suggestionsAdded'; categories: Category[]; sources: Source[] }
   | { type: 'sourcesImported'; categories: Category[]; sources: Source[] }
   | { type: 'sourceDeleted'; sourceId: string }
@@ -149,6 +150,13 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         fetchInfo: withoutUrlState(state, action.source),
         sources: state.sources.map((source) =>
           source.id === action.source.id ? action.source : source,
+        ),
+      };
+    case 'sourceMuted':
+      return {
+        ...state,
+        sources: state.sources.map((source) =>
+          source.id === action.sourceId ? { ...source, muted: action.muted } : source,
         ),
       };
     case 'suggestionsAdded': {

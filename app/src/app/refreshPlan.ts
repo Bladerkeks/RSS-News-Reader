@@ -58,7 +58,7 @@ export async function planRefresh(
       if (articles.length > 0) env.onEarly?.({ type: 'articlesArrived', articles });
     }, env.earlyAfterMs ?? EARLY_AFTER_MS);
   const summary = await refreshSources(
-    state.sources,
+    state.sources.filter((source) => !source.muted),
     state.fetchInfo,
     { fetch: env.fetch, now: env.now },
     undefined,

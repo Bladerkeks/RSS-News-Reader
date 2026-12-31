@@ -2,7 +2,7 @@ import * as Crypto from 'expo-crypto';
 import * as Network from 'expo-network';
 import * as WebBrowser from 'expo-web-browser';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState as RnAppState,
@@ -33,7 +33,7 @@ import { BROKEN_AFTER_FAILURES, fetchFeed } from './src/feeds/fetcher';
 import { exportOpml, OpmlError, parseOpml } from './src/feeds/opml';
 import { repairSources } from './src/feeds/repair';
 import { appReducer, RETENTION_MS } from './src/state/appState';
-import { ALL_NEWS, unreadBySource } from './src/state/selectors';
+import { ALL_NEWS, unreadBySource, withoutMuted } from './src/state/selectors';
 import type { Scope } from './src/state/selectors';
 import { useAppStore } from './src/state/useAppStore';
 import { CategoryDrawer, DRAWER_WIDTH } from './src/ui/components/CategoryDrawer';
@@ -218,6 +218,10 @@ function Main({ repository }: { repository: Repository }) {
     if (settings) void syncBackgroundRefresh(settings);
   }, [settings]);
 
+  const sources = state?.sources;
+  const articles = state?.articles;
+  const active = useMemo(() => withoutMuted(sources ?? [], articles ?? []), [sources, articles]);
+
   const closeOverlays = useCallback(() => {
     if (isDrawerOpen) return setIsDrawerOpen(false);
     setTab('news');
@@ -392,11 +396,13 @@ function Main({ repository }: { repository: Repository }) {
     }
   };
 
-  const brokenSources = state.sources.filter(
+  /** Was angezeigt wird: stumme Quellen fehlen samt ihren News. */
+  const shown = { ...state, ...active };
+  const brokenSources = shown.sources.filter(
     (source) => (state.fetchInfo[source.id]?.failures ?? 0) >= BROKEN_AFTER_FAILURES,
   ).length;
   const savedCount = Object.values(state.status).filter((status) => status === 'saved').length;
-  const newCount = [...unreadBySource(state).values()].reduce((sum, count) => sum + count, 0);
+  const newCount = [...unreadBySource(shown).values()].reduce((sum, count) => sum + count, 0);
   const badges: Partial<Record<Tab, number>> = { news: newCount, saved: savedCount };
   const isMenuOpen = isDocked ? isSidebarOpen : isDrawerOpen;
   const tabBarHeight = 64 + insets.bottom;
@@ -412,7 +418,7 @@ function Main({ repository }: { repository: Repository }) {
       <View style={styles.body}>
         {tab === 'news' && isDocked && isSidebarOpen && (
           <CategoryDrawer
-            state={state}
+            state={shown}
             scope={scope}
             isDocked
             onSelect={setScope}
@@ -423,13 +429,13 @@ function Main({ repository }: { repository: Repository }) {
         <View style={styles.flex}>
           {tab === 'news' && (
             <FeedScreen
-              state={state}
+              state={shown}
               now={now}
               scope={scope}
               width={feedWidth}
               isRefreshing={isRefreshing}
               brokenSources={brokenSources}
-              slowSources={slowSources(state.sources, state.fetchInfo)}
+              slowSources={slowSources(shown.sources, state.fetchInfo)}
               onToggleCategories={() => {
                 hide();
                 if (isDocked) setIsSidebarOpen(!isSidebarOpen);
@@ -468,6 +474,13 @@ function Main({ repository }: { repository: Repository }) {
               onAddSource={(categoryId) => setDialog({ kind: 'addSource', categoryId })}
               onRename={(category) => setDialog({ kind: 'categoryName', category })}
               onEditSource={(source) => setDialog({ kind: 'editSource', source })}
+              onToggleMute={(source) => {
+                const muted = !source.muted;
+                if (muted && scope.sourceId === source.id) setScope({ ...scope, sourceId: null });
+                dispatch({ type: 'sourceMuted', sourceId: source.id, muted });
+                show(`${source.name} ${muted ? 'stumm geschaltet' : 'wieder eingeschaltet'}`);
+                if (!muted) void refresh('manual');
+              }}
               onAddSuggestions={() => {
                 dispatch({ type: 'suggestionsAdded', ...suggestions });
                 show('Vorschläge ergänzt');
@@ -572,7 +585,7 @@ function Main({ repository }: { repository: Repository }) {
 
       {tab === 'news' && !isDocked && isMenuOpen && (
         <CategoryDrawer
-          state={state}
+          state={shown}
           scope={scope}
           isDocked={false}
           onSelect={(selected) => {

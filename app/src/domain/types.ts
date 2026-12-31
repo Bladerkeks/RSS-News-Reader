@@ -4,6 +4,8 @@ export interface Category {
 }
 
 export interface Source {
+  /** Vorübergehend stumm: keine News anzeigen und nichts abrufen */
+  muted?: boolean;
   id: string;
   categoryId: string;
   name: string;
