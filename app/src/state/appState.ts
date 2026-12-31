@@ -59,6 +59,7 @@ export type AppAction =
   | { type: 'sourceRepaired'; source: Source; articles: Article[]; info: SourceFetchInfo }
   | { type: 'settingsChanged'; settings: Partial<Settings> }
   | { type: 'preferencesReset' }
+  | { type: 'articlesArrived'; articles: Article[] }
   | { type: 'articlesRefreshed'; articles: Article[]; now: number }
   | { type: 'sourcesFetched'; results: SourceFetchResult[]; now: number }
   | { type: 'stateReplaced'; state: AppState };
@@ -186,6 +187,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return { ...state, settings: { ...state.settings, ...action.settings } };
     case 'preferencesReset':
       return { ...state, ratings: [], undo: null };
+    case 'articlesArrived': {
+      // Zwischenstand eines laufenden Abrufs; Quellen können inzwischen gelöscht sein.
+      const known = new Set(state.articles.map((article) => article.id));
+      const sources = new Set(state.sources.map((source) => source.id));
+      const incoming = action.articles.filter(
+        (article) => !known.has(article.id) && sources.has(article.sourceId),
+      );
+      return { ...state, articles: [...state.articles, ...incoming] };
+    }
     case 'articlesRefreshed': {
       const known = new Set(state.articles.map((article) => article.id));
       const incoming = action.articles.filter((article) => !known.has(article.id));

@@ -1,10 +1,9 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { averageDuration, isSlow } from '../../domain/fetchStats';
+import { BROKEN_AFTER_FAILURES } from '../../feeds/fetcher';
 import type { Category, Source, SourceFetchInfo } from '../../domain/types';
 import { Button, IconButton } from '../components/Controls';
 import { useTheme } from '../theme';
-
-/** Ab so vielen Fehlern in Folge gilt eine Quelle als defekt. */
-export const BROKEN_AFTER_FAILURES = 3;
 
 interface Props {
   categories: Category[];
@@ -84,12 +83,24 @@ export function SourcesScreen(props: Props) {
             {sources.map((source) => {
               const info = props.fetchInfo[source.id];
               const isBroken = (info?.failures ?? 0) >= BROKEN_AFTER_FAILURES;
+              const duration = averageDuration(info);
+              const slowColor = isSlow(info) ? theme.warning : null;
               return (
                 <View key={source.id} style={styles.source}>
                   <View style={styles.sourceText}>
-                    <Text numberOfLines={1} style={{ color: theme.text, fontSize: 16 }}>
-                      {source.name}
-                    </Text>
+                    <View style={styles.nameRow}>
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.name, { color: slowColor ?? theme.text }]}
+                      >
+                        {source.name}
+                      </Text>
+                      {duration !== null && (
+                        <Text style={{ color: slowColor ?? theme.textMuted, fontSize: 12 }}>
+                          ({duration} ms)
+                        </Text>
+                      )}
+                    </View>
                     <Text numberOfLines={1} style={{ color: theme.textMuted, fontSize: 12 }}>
                       {source.url}
                     </Text>
@@ -150,4 +161,6 @@ const styles = StyleSheet.create({
   groupTitle: { flex: 1, fontSize: 17, fontWeight: '600' },
   source: { flexDirection: 'row', alignItems: 'center', minHeight: 56 },
   sourceText: { flex: 1, gap: 1 },
+  nameRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  name: { flexShrink: 1, fontSize: 16 },
 });

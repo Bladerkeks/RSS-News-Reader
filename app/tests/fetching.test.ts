@@ -55,6 +55,7 @@ describe('Abruf eines Feeds', () => {
       lastSuccessAt: NOW,
       failures: 0,
       lastError: null,
+      durations: [0],
     });
   });
 

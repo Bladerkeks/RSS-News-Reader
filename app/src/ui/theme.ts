@@ -13,6 +13,7 @@ export interface Theme {
   primaryContainer: string;
   onPrimaryContainer: string;
   danger: string;
+  warning: string;
   save: string;
   skip: string;
   scrim: string;
@@ -31,6 +32,7 @@ const light: Theme = {
   primaryContainer: '#dbe7fb',
   onPrimaryContainer: '#0b2c63',
   danger: '#b3261e',
+  warning: '#b45309',
   save: '#1f7a4d',
   skip: '#a8442f',
   scrim: 'rgba(0,0,0,0.4)',
@@ -49,6 +51,7 @@ const dark: Theme = {
   primaryContainer: '#1e3a6b',
   onPrimaryContainer: '#dbe7fb',
   danger: '#f2b8b5',
+  warning: '#ffb95c',
   save: '#7fd3a5',
   skip: '#f0a090',
   scrim: 'rgba(0,0,0,0.6)',

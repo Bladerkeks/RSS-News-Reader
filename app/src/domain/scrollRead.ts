@@ -12,3 +12,14 @@ export function scrolledPast(
   const to = keys.indexOf(currentTop);
   return from >= 0 && to > from ? keys.slice(from, to) : [];
 }
+
+/** So lange nach dem Loslassen zählt der Nachlauf eines Wischers noch als selbst gescrollt. */
+export const FLING_MS = 4000;
+
+/**
+ * Ob die Liste gerade der Hand folgt. Bewegt sie sich lange nach dem letzten Loslassen noch,
+ * hat das niemand gelesen. releasedAt ist null, solange der Finger zieht.
+ */
+export function followsFinger(releasedAt: number | null, now: number): boolean {
+  return releasedAt === null || now - releasedAt <= FLING_MS;
+}

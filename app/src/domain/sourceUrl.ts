@@ -7,6 +7,7 @@ export type SourceUrlResult =
 /** Macht aus einer Eingabe wie „heise.de“ eine vollständige Adresse. */
 export function parseSourceUrl(input: string, existing: readonly Source[]): SourceUrlResult {
   const trimmed = input.trim();
+  if (trimmed.length > 2_000) return { ok: false, reason: 'invalid' };
   if (/^\/?r\/\w+\/?$/i.test(trimmed)) return { ok: false, reason: 'reddit' };
   const candidate = /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   let parsed: URL;

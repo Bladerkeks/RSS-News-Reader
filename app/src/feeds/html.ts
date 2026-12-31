@@ -58,12 +58,16 @@ const BOILERPLATE = [
   /Der Beitrag .{0,300}? ist zuerst auf .{0,200}? erschienen\.?\s*$/i,
 ];
 
+const MAX_HTML_LENGTH = 30_000;
+
 /**
  * Macht aus HTML reinen Fließtext: ohne Tags, Bilder, Skripte und Formatierung.
  * Absätze werden zu Leerzeichen, damit der Anriss als ein Block erscheint.
  */
 export function htmlToText(html: string): string {
+  // Die Muster unten brauchen bei kaputtem HTML quadratisch Zeit; angezeigt wird nur der Anfang.
   let text = html
+    .slice(0, MAX_HTML_LENGTH)
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<(script|style|figure|iframe|svg)\b[\s\S]*?<\/\1\s*>/gi, ' ')
     .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/blockquote)\b[^>]*>/gi, ' ')

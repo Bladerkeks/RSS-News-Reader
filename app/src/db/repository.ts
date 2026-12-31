@@ -73,6 +73,7 @@ export class Repository {
         last_success_at: number | null;
         failures: number;
         last_error: string | null;
+        durations: string | null;
       }>('SELECT * FROM fetch_info'),
       db.all<{ key: string; value: string }>('SELECT key, value FROM meta'),
     ]);
@@ -113,6 +114,7 @@ export class Repository {
             lastSuccessAt: row.last_success_at,
             failures: row.failures,
             lastError: row.last_error,
+            ...(row.durations ? { durations: parseJson<number[]>(row.durations) ?? [] } : {}),
           },
         ]),
       ),
@@ -248,10 +250,12 @@ async function saveFetchInfo(db: SqlDb, fetchInfo: AppState['fetchInfo']): Promi
       info.lastSuccessAt,
       info.failures,
       info.lastError,
+      info.durations ? JSON.stringify(info.durations) : null,
     ];
     await db.run(
-      `INSERT INTO fetch_info (source_id, etag, last_modified, last_success_at, failures, last_error)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO fetch_info
+           (source_id, etag, last_modified, last_success_at, failures, last_error, durations)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       values,
     );
   }

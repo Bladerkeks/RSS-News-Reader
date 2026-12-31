@@ -22,8 +22,20 @@ const parser = new XMLParser({
   attributeNamePrefix: '@_',
   parseAttributeValue: false,
   processEntities: true,
+  htmlEntities: true,
   isArray: (name) => name === 'outline',
 });
+
+export const MAX_NAME_LENGTH = 120;
+
+/** Ohne Steuerzeichen (in XML verboten) und Umbrüche, in vernünftiger Länge. */
+function cleanName(value: unknown): string {
+  return String(value ?? '')
+    .replace(/[\t\n\r]+/g, ' ')
+    .replace(/[\u0000-\u001F\u007F\uFFFE\uFFFF]/g, '')
+    .trim()
+    .slice(0, MAX_NAME_LENGTH);
+}
 
 export class OpmlError extends Error {}
 
@@ -47,7 +59,7 @@ export function parseOpml(xml: string): OpmlGroup[] {
     for (const outline of Array.isArray(outlines) ? outlines : []) {
       const node = outline as Node;
       const url = String(node['@_xmlUrl'] ?? node['@_xmlurl'] ?? '').trim();
-      const name = String(node['@_title'] ?? node['@_text'] ?? '').trim();
+      const name = cleanName(node['@_title']) || cleanName(node['@_text']);
       if (url) {
         const siteUrl = String(node['@_htmlUrl'] ?? node['@_htmlurl'] ?? '').trim();
         const feed: OpmlFeed = { name: name || url, url, ...(siteUrl && { siteUrl }) };
@@ -72,7 +84,13 @@ function groupFor(groups: OpmlGroup[], name: string): OpmlGroup {
 }
 
 const escapeXml = (text: string) =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  text
+    .replace(/[\t\n\r]+/g, ' ')
+    .replace(/[\u0000-\u001F\uFFFE\uFFFF]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 
 export function exportOpml(
   categories: readonly Category[],

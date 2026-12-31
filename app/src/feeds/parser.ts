@@ -6,6 +6,9 @@ import { resolveUrl } from './url.ts';
 
 export const SUMMARY_MAX_LENGTH = 1200;
 const FUTURE_TOLERANCE_MS = 3_600_000;
+export const MAX_ARTICLES_PER_FEED = 300;
+/** So viele Einträge werden höchstens angesehen, um die neuesten zu finden. */
+const MAX_ITEMS_READ = 1_000;
 
 export class FeedParseError extends Error {
   constructor(message: string) {
@@ -60,7 +63,8 @@ export function parseFeed(xml: string, options: ParseOptions): ParsedFeed {
   const rawItems = (atom ? atom['entry'] : (channel?.['item'] ?? rdf?.['item'])) ?? [];
   const items = (Array.isArray(rawItems) ? rawItems : [rawItems])
     .map(asNode)
-    .filter((item): item is Node => item !== null);
+    .filter((item): item is Node => item !== null)
+    .slice(0, MAX_ITEMS_READ);
 
   const articles: Article[] = [];
   const seen = new Set<string>();
@@ -72,7 +76,11 @@ export function parseFeed(xml: string, options: ParseOptions): ParsedFeed {
     }
   }
   const title = textOf(container['title']);
-  return { title: title ? htmlToText(title) : null, articles };
+  const newest =
+    articles.length > MAX_ARTICLES_PER_FEED
+      ? articles.sort((a, b) => b.publishedAt - a.publishedAt).slice(0, MAX_ARTICLES_PER_FEED)
+      : articles;
+  return { title: title ? htmlToText(title) : null, articles: newest };
 }
 
 function parseItem(item: Node, options: ParseOptions, isAtom: boolean): Article | null {
@@ -95,7 +103,7 @@ function parseItem(item: Node, options: ParseOptions, isAtom: boolean): Article 
   return {
     id: `${options.sourceId}:${key}`,
     sourceId: options.sourceId,
-    title: title || truncate(summary, 80),
+    title: truncate(title, 300) || truncate(summary, 80),
     summary: summary === title ? '' : summary,
     url: link ?? options.baseUrl,
     publishedAt: publishedAtOf(item, options.now),

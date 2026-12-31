@@ -46,6 +46,7 @@ const MIGRATIONS: string[] = [
     value TEXT NOT NULL
   );
   `,
+  'ALTER TABLE fetch_info ADD COLUMN durations TEXT;',
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -11,10 +11,10 @@ import {
 } from 'react-native';
 import type { ListViewToken } from 'react-native';
 import { buildModel, DEFAULT_THRESHOLD, learningProgress } from '../../domain/preferences';
-import { scrolledPast } from '../../domain/scrollRead';
+import { followsFinger, scrolledPast } from '../../domain/scrollRead';
 import { searchArticles } from '../../domain/search';
 import { sortArticles } from '../../domain/sorting';
-import type { Article, SortMode } from '../../domain/types';
+import type { Article, SortMode, Source } from '../../domain/types';
 import type { AppState } from '../../state/appState';
 import { ALL_NEWS, isInScope } from '../../state/selectors';
 import type { Scope } from '../../state/selectors';
@@ -49,6 +49,7 @@ interface Props {
   width: number;
   isRefreshing: boolean;
   brokenSources: number;
+  slowSources: Source[];
   onToggleCategories: () => void;
   onAddSource: () => void;
   onRefresh: () => void;
@@ -64,7 +65,10 @@ export function FeedScreen(props: Props) {
   const { categoryId, sourceId } = scope;
   const theme = useTheme();
   const [sort, setSort] = useState<SortMode>('forYou');
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  // Gelesenes bleibt draußen, sonst wächst die Liste immer weiter. Der Chip holt es zurück.
+  const [unreadOnly, setUnreadOnly] = useState(true);
+  // Zählt „Alle gelesen“ mit, damit die Liste danach neu aufgebaut wird.
+  const [cleared, setCleared] = useState(0);
   const [query, setQuery] = useState<string | null>(null);
   const [searchAll, setSearchAll] = useState(false);
   useBackHandler(query !== null, () => setQuery(null));
@@ -104,6 +108,7 @@ export function FeedScreen(props: Props) {
     sourceId,
     sort,
     unreadOnly,
+    cleared,
     progress.ready,
     state.articles,
     sources,
@@ -162,7 +167,8 @@ export function FeedScreen(props: Props) {
   // Nach einem Ansichtswechsel zählt erst wieder, was danach selbst gescrollt wurde.
   const view = [categoryId, sourceId, sort, unreadOnly, columns].join('|');
   const draggedView = useRef('');
-  const topRow = useRef({ view: '', key: '' });
+  const releasedAt = useRef<number | null>(0);
+  const topRow = useRef({ view: '', order, key: '' });
   const markScrolledPast = ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     const top = viewableItems.reduce<ListViewToken | null>(
       (first, token) => (!first || (token.index ?? 0) < (first.index ?? 0) ? token : first),
@@ -170,8 +176,10 @@ export function FeedScreen(props: Props) {
     );
     if (!top) return;
     const previous = topRow.current;
-    topRow.current = { view, key: (top.item as Row).key };
+    topRow.current = { view, order, key: (top.item as Row).key };
     if (isSearching || previous.view !== view || draggedView.current !== view) return;
+    // Nach neuem Sortieren liegen zwischen alter und neuer oberster Zeile lauter Ungesehene.
+    if (previous.order !== order || !followsFinger(releasedAt.current, Date.now())) return;
     const keys = rows.map((row) => row.key);
     const passed = new Set(scrolledPast(keys, previous.key, (top.item as Row).key));
     const unread = rows.flatMap((row) =>
@@ -258,7 +266,10 @@ export function FeedScreen(props: Props) {
               label="Alle gelesen"
               icon="done-all"
               isActive={false}
-              onPress={() => props.onMarkRead(visible.map((article) => article.id))}
+              onPress={() => {
+                props.onMarkRead(visible.map((article) => article.id));
+                setCleared(cleared + 1);
+              }}
             />
           </ScrollView>
           <Text style={[styles.status, { color: theme.textMuted }]}>
@@ -283,6 +294,16 @@ export function FeedScreen(props: Props) {
             ? '1 Quelle liefert'
             : `${props.brokenSources} Quellen liefern`}{' '}
           keine News. Details ansehen
+        </Text>
+      )}
+      {props.slowSources.length > 0 && !isSearching && (
+        <Text
+          onPress={props.onShowBroken}
+          accessibilityRole="button"
+          numberOfLines={2}
+          style={[styles.banner, styles.slow, { color: theme.warning, borderColor: theme.warning }]}
+        >
+          Langsam (über 1 s): {props.slowSources.map((source) => source.name).join(', ')}
         </Text>
       )}
       {isSearching && query.trim() !== '' && (
@@ -312,6 +333,10 @@ export function FeedScreen(props: Props) {
         onViewableItemsChanged={markScrolledPast}
         onScrollBeginDrag={() => {
           draggedView.current = view;
+          releasedAt.current = null;
+        }}
+        onScrollEndDrag={() => {
+          releasedAt.current = Date.now();
         }}
         renderItem={({ item }) => {
           if (item.kind === 'group') {
@@ -432,6 +457,7 @@ const styles = StyleSheet.create({
   toolbar: { gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
   status: { fontSize: 12, paddingHorizontal: 16, paddingBottom: 4 },
   banner: { marginHorizontal: 12, marginBottom: 6, padding: 12, borderRadius: 12, fontSize: 14 },
+  slow: { borderWidth: 1 },
   list: { paddingBottom: 100 },
   group: {
     fontSize: 13,
