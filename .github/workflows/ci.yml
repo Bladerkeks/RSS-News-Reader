@@ -56,6 +56,17 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
       - run: npm ci
+      - name: Versionsnummer aus der Laufnummer setzen
+        run: |
+          node -e '
+            const fs = require("fs");
+            const config = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            const build = Number(process.env.GITHUB_RUN_NUMBER);
+            config.expo.version = config.expo.version.replace(/\d+$/, build);
+            config.expo.android.versionCode = build;
+            fs.writeFileSync("app.json", JSON.stringify(config, null, 2));
+            console.log(`Version ${config.expo.version}`);
+          '
       - name: Android-Projekt erzeugen
         run: npx expo prebuild --platform android --no-install
       - name: APK bauen
