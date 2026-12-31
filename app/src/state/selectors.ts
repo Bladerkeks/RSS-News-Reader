@@ -1,4 +1,4 @@
-import type { Article, Source } from '../domain/types.ts';
+import type { Article, Category, Source } from '../domain/types.ts';
 import type { AppState } from './appState.ts';
 
 /** Auswahl im Seitenmenü: alles, eine Kategorie oder eine einzelne Quelle. */
@@ -20,15 +20,24 @@ export function isInScope(
 }
 
 /**
- * Quellen und News ohne die stumm geschalteten. Ist keine stumm, kommen dieselben Listen
- * zurück: die Feed-Ansicht sortiert neu, sobald sich eine davon ändert.
+ * Alles ohne die stumm geschalteten Kategorien, Quellen und deren News. Ist nichts stumm, kommen
+ * dieselben Listen zurück: die Feed-Ansicht sortiert neu, sobald sich eine davon ändert.
  */
-export function withoutMuted(sources: Source[], articles: Article[]) {
-  const muted = new Set(sources.filter((source) => source.muted).map((source) => source.id));
-  if (muted.size === 0) return { sources, articles };
+export function withoutMuted(categories: Category[], sources: Source[], articles: Article[]) {
+  const mutedCategories = new Set(
+    categories.filter((category) => category.muted).map((category) => category.id),
+  );
+  const muted = new Set(
+    sources
+      .filter((source) => source.muted || mutedCategories.has(source.categoryId))
+      .map((source) => source.id),
+  );
   return {
-    sources: sources.filter((source) => !muted.has(source.id)),
-    articles: articles.filter((article) => !muted.has(article.sourceId)),
+    categories:
+      mutedCategories.size === 0 ? categories : categories.filter((category) => !category.muted),
+    sources: muted.size === 0 ? sources : sources.filter((source) => !muted.has(source.id)),
+    articles:
+      muted.size === 0 ? articles : articles.filter((article) => !muted.has(article.sourceId)),
   };
 }
 

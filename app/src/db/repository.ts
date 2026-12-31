@@ -1,7 +1,6 @@
 import type {
   Article,
   ArticleStatus,
-  Category,
   Rating,
   RatingKind,
   Settings,
@@ -12,7 +11,11 @@ import type { AppState } from '../state/appState.ts';
 import { migrate } from './schema.ts';
 import type { SqlDb, SqlValue } from './sql.ts';
 
-export const DEFAULT_SETTINGS: Settings = { backgroundRefresh: 'wifi', intervalHours: 1 };
+export const DEFAULT_SETTINGS: Settings = {
+  backgroundRefresh: 'wifi',
+  intervalHours: 1,
+  maxAgeDays: 7,
+};
 
 export function createInitialState(): AppState {
   return {
@@ -57,7 +60,9 @@ export class Repository {
   async load(): Promise<AppState> {
     const { db } = this;
     const [categories, sources, articles, ratings, fetchInfo, meta] = await Promise.all([
-      db.all<Category>('SELECT id, name FROM categories ORDER BY position'),
+      db.all<{ id: string; name: string; muted: number }>(
+        'SELECT id, name, muted FROM categories ORDER BY position',
+      ),
       db.all<{ id: string; category_id: string; name: string; url: string; muted: number }>(
         'SELECT id, category_id, name, url, muted FROM sources ORDER BY position',
       ),
@@ -82,7 +87,11 @@ export class Repository {
 
     return {
       ...initial,
-      categories,
+      categories: categories.map((row) => ({
+        id: row.id,
+        name: row.name,
+        ...(row.muted === 1 && { muted: true }),
+      })),
       sources: sources.map((row) => ({
         id: row.id,
         categoryId: row.category_id,
@@ -131,10 +140,11 @@ export class Repository {
       if (previous.categories !== next.categories) {
         await db.run('DELETE FROM categories');
         for (const [index, category] of next.categories.entries()) {
-          await db.run('INSERT INTO categories (id, name, position) VALUES (?, ?, ?)', [
+          await db.run('INSERT INTO categories (id, name, position, muted) VALUES (?, ?, ?, ?)', [
             category.id,
             category.name,
             index,
+            category.muted ? 1 : 0,
           ]);
         }
       }

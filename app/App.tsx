@@ -32,7 +32,7 @@ import { discoverFeed } from './src/feeds/discover';
 import { BROKEN_AFTER_FAILURES, fetchFeed } from './src/feeds/fetcher';
 import { exportOpml, OpmlError, parseOpml } from './src/feeds/opml';
 import { repairSources } from './src/feeds/repair';
-import { appReducer, RETENTION_MS } from './src/state/appState';
+import { appReducer, maxAgeMs } from './src/state/appState';
 import { ALL_NEWS, unreadBySource, withoutMuted } from './src/state/selectors';
 import type { Scope } from './src/state/selectors';
 import { useAppStore } from './src/state/useAppStore';
@@ -220,7 +220,17 @@ function Main({ repository }: { repository: Repository }) {
 
   const sources = state?.sources;
   const articles = state?.articles;
-  const active = useMemo(() => withoutMuted(sources ?? [], articles ?? []), [sources, articles]);
+  const categories = state?.categories;
+  const active = useMemo(
+    () => withoutMuted(categories ?? [], sources ?? [], articles ?? []),
+    [categories, sources, articles],
+  );
+
+  // Zu alte News entfernen: nach dem Laden, bei neuen Artikeln und geänderter Einstellung.
+  const maxAgeDays = state?.settings.maxAgeDays;
+  useEffect(() => {
+    dispatch({ type: 'articlesExpired', now: Date.now() });
+  }, [articles, maxAgeDays, dispatch]);
 
   const closeOverlays = useCallback(() => {
     if (isDrawerOpen) return setIsDrawerOpen(false);
@@ -372,7 +382,7 @@ function Main({ repository }: { repository: Repository }) {
         silent.map((entry) => entry.source),
         siteUrls,
         getState()?.sources ?? [],
-        { fetch: globalThis.fetch, now: Date.now, maxAgeMs: RETENTION_MS },
+        { fetch: globalThis.fetch, now: Date.now, maxAgeMs: maxAgeMs(state.settings) },
       );
       repaired.forEach((entry) => dispatch({ type: 'sourceRepaired', ...entry }));
       const left = silent.length - repaired.length;
@@ -479,6 +489,13 @@ function Main({ repository }: { repository: Repository }) {
                 if (muted && scope.sourceId === source.id) setScope({ ...scope, sourceId: null });
                 dispatch({ type: 'sourceMuted', sourceId: source.id, muted });
                 show(`${source.name} ${muted ? 'stumm geschaltet' : 'wieder eingeschaltet'}`);
+                if (!muted) void refresh('manual');
+              }}
+              onToggleCategoryMute={(category) => {
+                const muted = !category.muted;
+                if (muted && scope.categoryId === category.id) setScope(ALL_NEWS);
+                dispatch({ type: 'categoryMuted', categoryId: category.id, muted });
+                show(`${category.name} ${muted ? 'stumm geschaltet' : 'wieder eingeschaltet'}`);
                 if (!muted) void refresh('manual');
               }}
               onAddSuggestions={() => {
@@ -646,6 +663,7 @@ function Main({ repository }: { repository: Repository }) {
       {dialog?.kind === 'importReport' && (
         <ImportReportDialog
           silent={dialog.silent}
+          maxAgeDays={state.settings.maxAgeDays}
           busy={isRepairing}
           onRepair={() => void repairImport(dialog.silent, dialog.siteUrls)}
           onClose={() => setDialog(null)}

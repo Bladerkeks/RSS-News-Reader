@@ -19,7 +19,7 @@ import type { AppState } from '../../state/appState';
 import { ALL_NEWS, isInScope } from '../../state/selectors';
 import type { Scope } from '../../state/selectors';
 import { ArticleCard } from '../components/ArticleCard';
-import { Chip, IconButton } from '../components/Controls';
+import { Button, Chip, IconButton } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { countLabel, formatAge } from '../format';
 import { useBackHandler } from '../hooks/useBackHandler';
@@ -262,23 +262,25 @@ export function FeedScreen(props: Props) {
               isActive={unreadOnly}
               onPress={() => setUnreadOnly(!unreadOnly)}
             />
-            <Chip
-              label="Alle gelesen"
+          </ScrollView>
+          <View style={styles.statusRow}>
+            <Text style={[styles.status, styles.statusText, { color: theme.textMuted }]}>
+              {sort === 'forYou' && !progress.ready
+                ? 'Noch nach Zeit sortiert, lernt aus deinen Wischgesten'
+                : state.lastRefreshAt === 0
+                  ? 'Noch nicht aktualisiert'
+                  : `Aktualisiert ${formatAge(state.lastRefreshAt, now)}`}
+            </Text>
+            <Button
+              label="Alle als gelesen markieren"
               icon="done-all"
-              isActive={false}
+              disabled={!visible.some((article) => !readIds.has(article.id))}
               onPress={() => {
                 props.onMarkRead(visible.map((article) => article.id));
                 setCleared(cleared + 1);
               }}
             />
-          </ScrollView>
-          <Text style={[styles.status, { color: theme.textMuted }]}>
-            {sort === 'forYou' && !progress.ready
-              ? 'Noch nach Zeit sortiert, lernt aus deinen Wischgesten'
-              : state.lastRefreshAt === 0
-                ? 'Noch nicht aktualisiert'
-                : `Aktualisiert ${formatAge(state.lastRefreshAt, now)}`}
-          </Text>
+          </View>
         </View>
       )}
       {props.brokenSources > 0 && !isSearching && (
@@ -456,6 +458,8 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
   toolbar: { gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
   status: { fontSize: 12, paddingHorizontal: 16, paddingBottom: 4 },
+  statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
+  statusText: { flexGrow: 1, flexShrink: 1 },
   banner: { marginHorizontal: 12, marginBottom: 6, padding: 12, borderRadius: 12, fontSize: 14 },
   slow: { borderWidth: 1 },
   list: { paddingBottom: 100 },

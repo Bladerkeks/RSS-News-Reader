@@ -48,7 +48,7 @@ Abhängigkeiten zeigen nur nach innen: `ui` → `app`/`state` → `feeds`/`db` �
 - **Abruf:** Beim Öffnen und beim Herunterziehen immer, mit jeder Verbindung. Im Hintergrund stündlich (einstellbar) bei WLAN oder mit jeder Verbindung. Ohne Signal passiert nichts. Bedingte Abrufe mit ETag und Last-Modified, 15 s Zeitlimit, 5 MB Obergrenze, höchstens vier Feeds gleichzeitig. Ein defekter Feed hält die anderen nicht auf.
 - **Hinzufügen:** Man gibt eine Webseite oder Feed-Adresse ein. Die App prüft zuerst, ob es ein Feed ist, sucht sonst `<link rel="alternate">` und zuletzt übliche Pfade wie `/feed`.
 - **Ranking:** „Für dich“ startet ab 50 Wischgesten mit mindestens 10 je Richtung (`DEFAULT_THRESHOLD`).
-- **Aufräumen:** Artikel verschwinden nach 30 Tagen, außer in der Leseliste. Bewertungen bleiben als Lerngrundlage.
+- **Aufräumen:** Artikel verschwinden nach 7 Tagen (einstellbar: 1, 3, 5 oder 7), außer in der Leseliste. Bewertungen bleiben als Lerngrundlage.
 - **Defekte Quellen:** Nach drei Fehlern in Folge zeigt der News-Bildschirm einen Hinweis, die Quellenliste nennt den Grund.
 
 ## Bekannte Grenzen
