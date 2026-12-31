@@ -411,6 +411,7 @@ function Main({ repository }: { repository: Repository }) {
   const brokenSources = shown.sources.filter(
     (source) => (state.fetchInfo[source.id]?.failures ?? 0) >= BROKEN_AFTER_FAILURES,
   ).length;
+  const hiddenNotices = state.settings.hiddenNotices ?? [];
   const savedCount = Object.values(state.status).filter((status) => status === 'saved').length;
   const newCount = [...unreadBySource(shown).values()].reduce((sum, count) => sum + count, 0);
   const badges: Partial<Record<Tab, number>> = { news: newCount, saved: savedCount };
@@ -444,8 +445,17 @@ function Main({ repository }: { repository: Repository }) {
               scope={scope}
               width={feedWidth}
               isRefreshing={isRefreshing}
-              brokenSources={brokenSources}
-              slowSources={slowSources(shown.sources, state.fetchInfo)}
+              brokenSources={hiddenNotices.includes('broken') ? 0 : brokenSources}
+              slowSources={
+                hiddenNotices.includes('slow') ? [] : slowSources(shown.sources, state.fetchInfo)
+              }
+              onDismissNotice={(notice) => {
+                dispatch({
+                  type: 'settingsChanged',
+                  settings: { hiddenNotices: [...hiddenNotices, notice] },
+                });
+                show('Hinweis ausgeblendet. In den Einstellungen wieder einblendbar');
+              }}
               onToggleCategories={() => {
                 hide();
                 if (isDocked) setIsSidebarOpen(!isSidebarOpen);

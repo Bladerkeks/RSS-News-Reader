@@ -14,7 +14,7 @@ import { buildModel, DEFAULT_THRESHOLD, learningProgress } from '../../domain/pr
 import { followsFinger, scrolledPast } from '../../domain/scrollRead';
 import { searchArticles } from '../../domain/search';
 import { sortArticles } from '../../domain/sorting';
-import type { Article, SortMode, Source } from '../../domain/types';
+import type { Article, Notice, SortMode, Source } from '../../domain/types';
 import type { AppState } from '../../state/appState';
 import { ALL_NEWS, isInScope } from '../../state/selectors';
 import type { Scope } from '../../state/selectors';
@@ -58,6 +58,7 @@ interface Props {
   onMarkRead: (articleIds: string[]) => void;
   onScrolledPast: (articleIds: string[]) => void;
   onShowBroken: () => void;
+  onDismissNotice: (notice: Notice) => void;
 }
 
 export function FeedScreen(props: Props) {
@@ -284,29 +285,23 @@ export function FeedScreen(props: Props) {
         </View>
       )}
       {props.brokenSources > 0 && !isSearching && (
-        <Text
+        <NoticeBanner
+          text={`${
+            props.brokenSources === 1
+              ? '1 Quelle liefert'
+              : `${props.brokenSources} Quellen liefern`
+          } keine News. Details ansehen`}
           onPress={props.onShowBroken}
-          accessibilityRole="button"
-          style={[
-            styles.banner,
-            { backgroundColor: theme.primaryContainer, color: theme.onPrimaryContainer },
-          ]}
-        >
-          {props.brokenSources === 1
-            ? '1 Quelle liefert'
-            : `${props.brokenSources} Quellen liefern`}{' '}
-          keine News. Details ansehen
-        </Text>
+          onDismiss={() => props.onDismissNotice('broken')}
+        />
       )}
       {props.slowSources.length > 0 && !isSearching && (
-        <Text
+        <NoticeBanner
+          isWarning
+          text={`Langsam (über 1 s): ${props.slowSources.map((source) => source.name).join(', ')}`}
           onPress={props.onShowBroken}
-          accessibilityRole="button"
-          numberOfLines={2}
-          style={[styles.banner, styles.slow, { color: theme.warning, borderColor: theme.warning }]}
-        >
-          Langsam (über 1 s): {props.slowSources.map((source) => source.name).join(', ')}
-        </Text>
+          onDismiss={() => props.onDismissNotice('slow')}
+        />
       )}
       {isSearching && query.trim() !== '' && (
         <Text accessibilityLiveRegion="polite" style={[styles.status, { color: theme.textMuted }]}>
@@ -387,6 +382,36 @@ export function FeedScreen(props: Props) {
   );
 }
 
+function NoticeBanner(props: {
+  text: string;
+  isWarning?: boolean;
+  onPress: () => void;
+  onDismiss: () => void;
+}) {
+  const theme = useTheme();
+  const color = props.isWarning ? theme.warning : theme.onPrimaryContainer;
+  return (
+    <View
+      style={[
+        styles.banner,
+        props.isWarning
+          ? [styles.slow, { borderColor: theme.warning }]
+          : { backgroundColor: theme.primaryContainer },
+      ]}
+    >
+      <Text
+        onPress={props.onPress}
+        accessibilityRole="button"
+        numberOfLines={2}
+        style={[styles.bannerText, { color }]}
+      >
+        {props.text}
+      </Text>
+      <IconButton icon="close" label="Hinweis ausblenden" color={color} onPress={props.onDismiss} />
+    </View>
+  );
+}
+
 function IconButtonFab(props: { onPress: () => void }) {
   const theme = useTheme();
   return (
@@ -460,7 +485,15 @@ const styles = StyleSheet.create({
   status: { fontSize: 12, paddingHorizontal: 16, paddingBottom: 4 },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   statusText: { flexGrow: 1, flexShrink: 1 },
-  banner: { marginHorizontal: 12, marginBottom: 6, padding: 12, borderRadius: 12, fontSize: 14 },
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 12,
+    marginBottom: 6,
+    paddingLeft: 12,
+    borderRadius: 12,
+  },
+  bannerText: { flex: 1, paddingVertical: 12, fontSize: 14 },
   slow: { borderWidth: 1 },
   list: { paddingBottom: 100 },
   group: {
