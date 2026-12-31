@@ -161,11 +161,13 @@ export function CategoryNameDialog(props: {
 
 export function ImportReportDialog(props: {
   silent: SilentSource[];
+  maxAgeDays: number;
   busy: boolean;
   onRepair: () => void;
   onClose: () => void;
 }) {
   const theme = useTheme();
+  const { maxAgeDays } = props;
   const count = props.silent.length;
   return (
     <Dialog
@@ -184,7 +186,10 @@ export function ImportReportDialog(props: {
         <View key={source.id} style={styles.silent}>
           <Text style={{ color: theme.text, fontSize: 15 }}>{source.name}</Text>
           <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-            {error ?? 'Seit über 30 Tagen nichts Neues'}
+            {error ??
+              (maxAgeDays === 1
+                ? 'Seit über 1 Tag nichts Neues'
+                : `Seit über ${maxAgeDays} Tagen nichts Neues`)}
           </Text>
         </View>
       ))}

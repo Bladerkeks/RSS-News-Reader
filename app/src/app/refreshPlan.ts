@@ -3,7 +3,9 @@ import type { RefreshTrigger } from '../domain/refreshPolicy.ts';
 import type { Article, Network, Source } from '../domain/types.ts';
 import { refreshSources } from '../feeds/refresh.ts';
 import type { FetchFn } from '../feeds/fetcher.ts';
+import { maxAgeMs } from '../state/appState.ts';
 import type { AppAction, AppState } from '../state/appState.ts';
+import { withoutMuted } from '../state/selectors.ts';
 
 export interface RefreshEnvironment {
   network: () => Promise<Network>;
@@ -54,11 +56,14 @@ export async function planRefresh(
   const timer =
     env.onEarly &&
     setTimeout(() => {
-      const articles = arrived.filter((article) => !known.has(article.id));
+      const limit = now - maxAgeMs(state.settings);
+      const articles = arrived.filter(
+        (article) => !known.has(article.id) && article.publishedAt > limit,
+      );
       if (articles.length > 0) env.onEarly?.({ type: 'articlesArrived', articles });
     }, env.earlyAfterMs ?? EARLY_AFTER_MS);
   const summary = await refreshSources(
-    state.sources.filter((source) => !source.muted),
+    withoutMuted(state.categories, state.sources, []).sources,
     state.fetchInfo,
     { fetch: env.fetch, now: env.now },
     undefined,
@@ -67,7 +72,9 @@ export async function planRefresh(
   clearTimeout(timer);
   return {
     status: 'done',
-    newArticles: summary.articles.filter((article) => !known.has(article.id)).length,
+    newArticles: summary.articles.filter(
+      (article) => !known.has(article.id) && article.publishedAt > now - maxAgeMs(state.settings),
+    ).length,
     failed: summary.failedSources,
     actions: [
       {

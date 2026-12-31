@@ -1,6 +1,8 @@
 export interface Category {
   id: string;
   name: string;
+  /** Alle Quellen der Kategorie vorübergehend stumm */
+  muted?: boolean;
 }
 
 export interface Source {
@@ -42,7 +44,12 @@ export type BackgroundRefresh = 'wifi' | 'any' | 'off';
 export type Network = 'wifi' | 'mobile' | 'none';
 export type SortMode = 'forYou' | 'newest' | 'oldest' | 'topic' | 'source';
 
+export const MAX_AGE_CHOICES = [1, 3, 5, 7] as const;
+export type MaxAgeDays = (typeof MAX_AGE_CHOICES)[number];
+
 export interface Settings {
+  /** Ältere News werden entfernt, außer in der Leseliste */
+  maxAgeDays: MaxAgeDays;
   backgroundRefresh: BackgroundRefresh;
   intervalHours: number;
 }

@@ -16,7 +16,12 @@ export interface SourceFetchResult {
   sourceId: string;
   info: SourceFetchInfo;
 }
-export const RETENTION_MS = 30 * 86_400_000;
+const DAY_MS = 86_400_000;
+
+/** Wie lange News bleiben, nach der Einstellung. */
+export function maxAgeMs(settings: Settings): number {
+  return settings.maxAgeDays * DAY_MS;
+}
 
 interface UndoEntry {
   articleId: string;
@@ -54,6 +59,8 @@ export type AppAction =
   | { type: 'sourceAdded'; source: Source; articles: Article[] }
   | { type: 'sourceUpdated'; source: Source }
   | { type: 'sourceMuted'; sourceId: string; muted: boolean }
+  | { type: 'categoryMuted'; categoryId: string; muted: boolean }
+  | { type: 'articlesExpired'; now: number }
   | { type: 'suggestionsAdded'; categories: Category[]; sources: Source[] }
   | { type: 'sourcesImported'; categories: Category[]; sources: Source[] }
   | { type: 'sourceDeleted'; sourceId: string }
@@ -130,6 +137,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           category.id === action.categoryId ? { ...category, name: action.name } : category,
         ),
       };
+    case 'categoryMuted':
+      return {
+        ...state,
+        categories: state.categories.map((category) =>
+          category.id === action.categoryId ? { ...category, muted: action.muted } : category,
+        ),
+      };
+    case 'articlesExpired':
+      return removeExpired(state, action.now);
     case 'categoryDeleted': {
       const removed = state.sources.filter((source) => source.categoryId === action.categoryId);
       return {
@@ -191,8 +207,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     }
     case 'sourceDeleted':
       return removeSources(state, new Set([action.sourceId]));
-    case 'settingsChanged':
-      return { ...state, settings: { ...state.settings, ...action.settings } };
+    case 'settingsChanged': {
+      const settings = { ...state.settings, ...action.settings };
+      // Bei längerer Aufbewahrung müssen die Feeds wieder ganz kommen, nicht nur „unverändert“.
+      const fetchInfo =
+        settings.maxAgeDays > state.settings.maxAgeDays
+          ? withoutValidators(state.fetchInfo)
+          : state.fetchInfo;
+      return { ...state, settings, fetchInfo };
+    }
     case 'preferencesReset':
       return { ...state, ratings: [], undo: null };
     case 'articlesArrived': {
@@ -208,11 +231,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       const known = new Set(state.articles.map((article) => article.id));
       const incoming = action.articles.filter((article) => !known.has(article.id));
       return {
-        ...keepArticles(
-          { ...state, articles: [...state.articles, ...incoming] },
-          (article) =>
-            state.status[article.id] === 'saved' || action.now - article.publishedAt < RETENTION_MS,
-        ),
+        ...removeExpired({ ...state, articles: [...state.articles, ...incoming] }, action.now),
         lastRefreshAt: action.now,
         refreshCount: state.refreshCount + 1,
       };
@@ -241,6 +260,25 @@ function createRating(
   const source = state.sources.find((entry) => entry.id === article?.sourceId);
   if (!article || !source) return null;
   return { articleId, kind, at, features: extractFeatures(article, source) };
+}
+
+/** Gibt denselben Zustand zurück, wenn nichts zu alt ist. */
+function removeExpired(state: AppState, now: number): AppState {
+  const limit = now - maxAgeMs(state.settings);
+  const keep = (article: Article) =>
+    article.publishedAt > limit || state.status[article.id] === 'saved';
+  return state.articles.every(keep) ? state : keepArticles(state, keep);
+}
+
+function withoutValidators(
+  fetchInfo: Record<string, SourceFetchInfo>,
+): Record<string, SourceFetchInfo> {
+  return Object.fromEntries(
+    Object.entries(fetchInfo).map(([id, info]) => [
+      id,
+      { ...info, etag: null, lastModified: null },
+    ]),
+  );
 }
 
 function removeSources(state: AppState, sourceIds: ReadonlySet<string>): AppState {

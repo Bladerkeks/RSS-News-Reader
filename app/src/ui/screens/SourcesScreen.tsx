@@ -17,6 +17,7 @@ interface Props {
   onDeleteCategory: (category: Category) => void;
   onEditSource: (source: Source) => void;
   onToggleMute: (source: Source) => void;
+  onToggleCategoryMute: (category: Category) => void;
   onDeleteSource: (source: Source) => void;
   onAddSuggestions: () => void;
   onImport: () => void;
@@ -60,9 +61,20 @@ export function SourcesScreen(props: Props) {
             style={[styles.group, { backgroundColor: theme.surface, borderColor: theme.border }]}
           >
             <View style={styles.groupHeader}>
-              <Text numberOfLines={1} style={[styles.groupTitle, { color: theme.text }]}>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.groupTitle,
+                  { color: category.muted ? theme.textMuted : theme.text },
+                ]}
+              >
                 {category.name}
               </Text>
+              <IconButton
+                icon={category.muted ? 'volume-off' : 'volume-up'}
+                label={`${category.name} ${category.muted ? 'wieder einschalten' : 'stumm schalten'}`}
+                onPress={() => props.onToggleCategoryMute(category)}
+              />
               <IconButton
                 icon="add"
                 label={`Quelle zu ${category.name} hinzufügen`}
@@ -79,6 +91,11 @@ export function SourcesScreen(props: Props) {
                 onPress={() => props.onDeleteCategory(category)}
               />
             </View>
+            {category.muted && (
+              <Text style={{ color: theme.textMuted, fontSize: 12, paddingBottom: 4 }}>
+                Stumm: keine Quelle dieser Kategorie wird angezeigt oder abgerufen
+              </Text>
+            )}
             {sources.length === 0 && (
               <Text style={{ color: theme.textMuted, paddingBottom: 8 }}>Noch keine Quellen</Text>
             )}
@@ -86,8 +103,9 @@ export function SourcesScreen(props: Props) {
               const info = props.fetchInfo[source.id];
               const isBroken = (info?.failures ?? 0) >= BROKEN_AFTER_FAILURES;
               const duration = averageDuration(info);
-              const slowColor = !source.muted && isSlow(info) ? theme.warning : null;
-              const nameColor = source.muted ? theme.textMuted : (slowColor ?? theme.text);
+              const isMuted = source.muted || category.muted;
+              const slowColor = !isMuted && isSlow(info) ? theme.warning : null;
+              const nameColor = isMuted ? theme.textMuted : (slowColor ?? theme.text);
               return (
                 <View key={source.id} style={styles.source}>
                   <View style={styles.sourceText}>
@@ -109,7 +127,7 @@ export function SourcesScreen(props: Props) {
                         Stumm: wird nicht angezeigt und nicht abgerufen
                       </Text>
                     )}
-                    {!source.muted && info && info.failures > 0 && (
+                    {!isMuted && info && info.failures > 0 && (
                       <Text
                         style={{ color: isBroken ? theme.danger : theme.textMuted, fontSize: 12 }}
                       >
@@ -120,7 +138,8 @@ export function SourcesScreen(props: Props) {
                     )}
                   </View>
                   <IconButton
-                    icon={source.muted ? 'volume-off' : 'volume-up'}
+                    icon={isMuted ? 'volume-off' : 'volume-up'}
+                    disabled={category.muted}
                     label={`${source.name} ${source.muted ? 'wieder einschalten' : 'stumm schalten'}`}
                     onPress={() => props.onToggleMute(source)}
                   />

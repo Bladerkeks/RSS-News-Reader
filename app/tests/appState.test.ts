@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { appReducer, RETENTION_MS } from '../src/state/appState.ts';
+import { appReducer, maxAgeMs } from '../src/state/appState.ts';
 import type { AppAction, AppState } from '../src/state/appState.ts';
 import { article, createState, NOW } from './fixtures.ts';
 
@@ -86,8 +86,8 @@ describe('Neue Artikel', () => {
     ]);
     assert.equal(state.articles.length, 4);
   });
-  it('räumt nach 30 Tagen auf, außer in der Leseliste', () => {
-    const publishedAt = NOW - RETENTION_MS - 1;
+  it('räumt nach 7 Tagen auf, außer in der Leseliste', () => {
+    const publishedAt = NOW - maxAgeMs(createState().settings) - 1;
     const old = createState({
       articles: [article('weg', { publishedAt }), article('bleibt', { publishedAt })],
       status: { bleibt: 'saved' },

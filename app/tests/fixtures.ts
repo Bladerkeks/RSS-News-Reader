@@ -34,7 +34,7 @@ export function createState(overrides: Partial<AppState> = {}): AppState {
     status: {},
     readIds: [],
     ratings: [],
-    settings: { backgroundRefresh: 'wifi', intervalHours: 1 },
+    settings: { backgroundRefresh: 'wifi', intervalHours: 1, maxAgeDays: 7 },
     lastRefreshAt: NOW,
     refreshCount: 0,
     undo: null,

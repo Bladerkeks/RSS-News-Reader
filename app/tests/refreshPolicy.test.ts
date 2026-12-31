@@ -8,7 +8,7 @@ const check = (overrides: Partial<RefreshContext>) =>
   shouldRefresh({
     trigger: 'background',
     network: 'wifi',
-    settings: { backgroundRefresh: 'wifi', intervalHours: 1 },
+    settings: { backgroundRefresh: 'wifi', intervalHours: 1, maxAgeDays: 7 },
     lastRefreshAt: NOW - HOUR,
     now: NOW,
     ...overrides,
@@ -22,12 +22,15 @@ describe('Aktualisierung', () => {
   it('nutzt mobile Daten im Hintergrund nur, wenn erlaubt', () => {
     assert.equal(check({ network: 'mobile' }), false);
     assert.equal(
-      check({ network: 'mobile', settings: { backgroundRefresh: 'any', intervalHours: 1 } }),
+      check({
+        network: 'mobile',
+        settings: { backgroundRefresh: 'any', intervalHours: 1, maxAgeDays: 7 },
+      }),
       true,
     );
   });
   it('lädt beim Öffnen und manuell immer, sobald es eine Verbindung gibt', () => {
-    const settings = { backgroundRefresh: 'off', intervalHours: 1 } as const;
+    const settings = { backgroundRefresh: 'off', intervalHours: 1, maxAgeDays: 7 } as const;
     assert.equal(check({ settings }), false);
     assert.equal(check({ trigger: 'open', network: 'mobile', settings, lastRefreshAt: NOW }), true);
     assert.equal(check({ trigger: 'manual', network: 'mobile', settings }), true);

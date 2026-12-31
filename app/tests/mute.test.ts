@@ -11,7 +11,7 @@ const mute = (muted: boolean) => ({ type: 'sourceMuted', sourceId: 'game-1', mut
 
 test('blendet stumme Quellen samt News aus, ohne sie zu löschen', () => {
   const state = appReducer(createState(), mute(true));
-  const visible = withoutMuted(state.sources, state.articles);
+  const visible = withoutMuted(state.categories, state.sources, state.articles);
   assert.deepEqual(
     visible.sources.map((source) => source.id),
     ['ai-1'],
@@ -23,7 +23,7 @@ test('blendet stumme Quellen samt News aus, ohne sie zu löschen', () => {
 
 test('gibt ohne stumme Quellen dieselben Listen zurück, damit die Reihenfolge stehen bleibt', () => {
   const state = appReducer(appReducer(createState(), mute(true)), mute(false));
-  const visible = withoutMuted(state.sources, state.articles);
+  const visible = withoutMuted(state.categories, state.sources, state.articles);
   assert.equal(visible.sources, state.sources);
   assert.equal(visible.articles, state.articles);
 });

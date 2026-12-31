@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DEFAULT_THRESHOLD, learningProgress } from '../../domain/preferences';
+import { MAX_AGE_CHOICES } from '../../domain/types';
 import type { BackgroundRefresh, Settings } from '../../domain/types';
 import type { AppState } from '../../state/appState';
 import { Button, Chip, Heading } from '../components/Controls';
@@ -66,6 +67,22 @@ export function SettingsScreen(props: {
             </View>
           </>
         )}
+      </Section>
+
+      <Section title="Alte News entfernen">
+        <Text style={{ color: theme.textMuted }}>
+          Ältere News fliegen automatisch raus. Die Leseliste bleibt erhalten.
+        </Text>
+        <View style={styles.chips}>
+          {MAX_AGE_CHOICES.map((days) => (
+            <Chip
+              key={days}
+              label={days === 1 ? 'Nach 1 Tag' : `Nach ${days} Tagen`}
+              isActive={settings.maxAgeDays === days}
+              onPress={() => props.onChange({ maxAgeDays: days })}
+            />
+          ))}
+        </View>
       </Section>
 
       <Section title="Lernen">
