@@ -1,4 +1,5 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import appConfig from '../../../app.json';
 import { averageDuration, isSlow } from '../../domain/fetchStats';
 import { BROKEN_AFTER_FAILURES } from '../../feeds/fetcher';
 import type { Category, Source, SourceFetchInfo } from '../../domain/types';
@@ -139,6 +140,9 @@ export function SourcesScreen(props: Props) {
           </View>
         );
       })}
+      <Text style={[styles.version, { color: theme.textMuted }]}>
+        Version {appConfig.expo.version}
+      </Text>
     </ScrollView>
   );
 }
@@ -172,4 +176,5 @@ const styles = StyleSheet.create({
   sourceText: { flex: 1, gap: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
   name: { flexShrink: 1, fontSize: 16 },
+  version: { fontSize: 12, textAlign: 'center' },
 });

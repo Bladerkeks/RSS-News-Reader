@@ -23,7 +23,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 **Windows:** Die nativen Bibliotheken erzeugen Dateipfade über 260 Zeichen. Ohne aktivierte „Lange Pfade“ (`LongPathsEnabled` in der Registry, braucht Administratorrechte) bricht der lokale Gradle-Build in `react-native-safe-area-context` mit „Filename longer than 260 characters“ ab. Das gilt für React Native allgemein; auf Linux und in der CI tritt es nicht auf.
 
-`-PreactNativeArchitectures=arm64-v8a,x86_64` beschränkt den Build auf die gewünschten Prozessoren und spart Zeit. Die Release-APK ist mit dem Debug-Schlüssel signiert: auf Handy und Tablet installierbar, aber nicht für den Play Store gedacht. Die CI baut sie bei jedem Push und legt sie als Artefakt `rss-news-reader-apk` zum Download ab.
+`-PreactNativeArchitectures=arm64-v8a,x86_64` beschränkt den Build auf die gewünschten Prozessoren und spart Zeit. Die Release-APK ist mit dem Debug-Schlüssel signiert: auf Handy und Tablet installierbar, aber nicht für den Play Store gedacht. Die CI baut sie bei jedem Push und legt sie als Artefakt `rss-news-reader-apk` zum Download ab. Dabei wird die Laufnummer der CI zur Versionsnummer (`0.1.<Lauf>`, auch als `versionCode`). Die App zeigt sie unten in „Quellen“ an.
 
 Die Ordner `android/` und `ios/` werden aus `app.json` erzeugt und nicht eingecheckt. Native Einstellungen gehören in `app.json`.
 
