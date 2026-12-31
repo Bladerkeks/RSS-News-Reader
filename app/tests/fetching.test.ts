@@ -35,6 +35,30 @@ function deps(
 }
 
 describe('Abruf eines Feeds', () => {
+  it('versucht https, wenn der Server http abweist', async () => {
+    const outcome = await fetchFeed(
+      source('heise', 'http://heise.example/feed.xml'),
+      undefined,
+      deps({
+        'http://heise.example/feed.xml': new Response('verboten', { status: 403 }),
+        'https://heise.example/feed.xml': xml('heise-rss.xml'),
+      }),
+    );
+    assert.equal(outcome.kind, 'ok');
+  });
+
+  it('meldet den Fehler von http, wenn auch https nicht geht', async () => {
+    const outcome = await fetchFeed(
+      source('heise', 'http://heise.example/feed.xml'),
+      undefined,
+      deps({
+        'http://heise.example/feed.xml': new Response('verboten', { status: 403 }),
+        'https://heise.example/feed.xml': new Error('kein TLS'),
+      }),
+    );
+    assert.equal(outcome.kind === 'error' && outcome.message, 'Server antwortet mit Fehler 403');
+  });
+
   it('liest Artikel und merkt sich ETag und Last-Modified', async () => {
     const outcome = await fetchFeed(
       source('heise'),

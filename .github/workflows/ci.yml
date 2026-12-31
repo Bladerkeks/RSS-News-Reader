@@ -77,3 +77,24 @@ jobs:
           name: rss-news-reader-apk
           path: app/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [apk, prototype]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: rss-news-reader-apk
+      - name: Release mit APK anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="0.1.$GITHUB_RUN_NUMBER"
+          mv app-release.apk "rss-news-reader-$version.apk"
+          gh release create "v$version" "rss-news-reader-$version.apk" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Version $version" --generate-notes \
+            --notes "Zum Installieren die APK unten unter Assets herunterladen und auf dem Gerät öffnen."

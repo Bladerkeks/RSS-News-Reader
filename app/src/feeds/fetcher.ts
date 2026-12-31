@@ -94,6 +94,22 @@ export async function fetchWithTimeout(
   init: RequestInit,
   deps: Pick<FetchDeps, 'fetch' | 'timeoutMs'>,
 ): Promise<Response> {
+  const response = await request(url, init, deps);
+  if (response.ok || response.status === 304 || !url.startsWith('http://')) return response;
+  // Manche Server (etwa FeedBlitz) weisen http ab; alte OPML-Dateien enthalten es noch oft.
+  try {
+    const secure = await request(`https://${url.slice(7)}`, init, deps);
+    return secure.ok || secure.status === 304 ? secure : response;
+  } catch {
+    return response;
+  }
+}
+
+async function request(
+  url: string,
+  init: RequestInit,
+  deps: Pick<FetchDeps, 'fetch' | 'timeoutMs'>,
+): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? FETCH_TIMEOUT_MS);
   try {
