@@ -43,7 +43,7 @@ export function SettingsScreen(props: {
 
       <Section title="Aktualisierung im Hintergrund">
         <Text style={{ color: theme.textMuted }}>
-          Beim Öffnen lädt die App immer. Ohne Verbindung passiert nichts.
+          Beim Start lädt die App immer. Ohne Verbindung passiert nichts.
         </Text>
         <View style={styles.chips}>
           {MODES.map(([mode, label]) => (
