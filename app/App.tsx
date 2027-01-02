@@ -1,11 +1,9 @@
 import * as Crypto from 'expo-crypto';
-import * as Network from 'expo-network';
 import * as WebBrowser from 'expo-web-browser';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  AppState as RnAppState,
   LayoutAnimation,
   Pressable,
   StyleSheet,
@@ -62,7 +60,6 @@ const TABS: [Tab, string, IconName][] = [
   ['sources', 'Quellen', 'rss-feed'],
   ['settings', 'Einstellungen', 'settings'],
 ];
-const FOREGROUND_REFRESH_AFTER_MS = 2 * 60_000;
 
 type OpenDialog =
   | { kind: 'addSource'; categoryId: string | null }
@@ -135,25 +132,28 @@ function Main({ repository }: { repository: Repository }) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const runningRefresh = useRef<Promise<void> | null>(null);
   const [isRepairing, setIsRepairing] = useState(false);
-  const skippedOffline = useRef(false);
   const isDocked = layout === 'expanded';
   const isReady = state !== null;
 
   const refresh = useCallback(
     async (trigger: RefreshTrigger) => {
-      const current = getState();
-      if (!current || runningRefresh.current) return;
+      const shownBefore = getState();
+      if (!shownBefore || runningRefresh.current) return;
       let finish = () => {};
       runningRefresh.current = new Promise<void>((resolve) => (finish = resolve));
       setIsRefreshing(true);
       try {
+        // Was der Hintergrund inzwischen geholt hat, erscheint erst jetzt, nicht beim Zurückkehren.
+        if (trigger === 'manual') await reload();
+        const current = getState() ?? shownBefore;
+        const known = new Set(shownBefore.articles.map((article) => article.id));
+        const fromBackground = current.articles.filter((article) => !known.has(article.id)).length;
         const plan = await planRefresh(current, trigger, {
           network: currentNetwork,
           fetch: globalThis.fetch,
           now: Date.now,
           onEarly: dispatch,
         });
-        skippedOffline.current = plan.status === 'skipped' && plan.reason === 'offline';
         if (plan.status === 'skipped') {
           show(
             plan.reason === 'offline'
@@ -163,9 +163,10 @@ function Main({ repository }: { repository: Repository }) {
           return;
         }
         plan.actions.forEach(dispatch);
+        const newArticles = fromBackground + plan.newArticles;
         const message =
-          plan.newArticles > 0
-            ? `${countLabel(plan.newArticles, 'neue News', 'neue News')} geladen`
+          newArticles > 0
+            ? `${countLabel(newArticles, 'neue News', 'neue News')} geladen`
             : 'Keine neuen News';
         show(
           plan.failed.length > 0
@@ -180,10 +181,11 @@ function Main({ repository }: { repository: Repository }) {
         finish();
       }
     },
-    [dispatch, getState, show],
+    [dispatch, getState, reload, show],
   );
 
-  // Erster Start: Vorschläge anlegen. Danach beim Öffnen immer laden.
+  // Erster Start: Vorschläge anlegen. Geladen wird nur beim Start und auf Wunsch, nicht beim
+  // Zurückkehren in die App: Dabei soll die Liste stehen bleiben, wo sie verlassen wurde.
   const hasStarted = useRef(false);
   useEffect(() => {
     if (!state || hasStarted.current) return;
@@ -191,27 +193,6 @@ function Main({ repository }: { repository: Repository }) {
     if (!state.hasSuggestions) dispatch({ type: 'suggestionsAdded', ...suggestions });
     void refresh('open');
   }, [state, dispatch, refresh]);
-
-  // Zurück in den Vordergrund: Hintergrundergebnisse laden, bei Bedarf aktualisieren.
-  useEffect(() => {
-    const subscription = RnAppState.addEventListener('change', (status) => {
-      if (status !== 'active' || !hasStarted.current) return;
-      void reload().then(() => {
-        const current = getState();
-        if (current && Date.now() - current.lastRefreshAt > FOREGROUND_REFRESH_AFTER_MS)
-          void refresh('open');
-      });
-    });
-    return () => subscription.remove();
-  }, [reload, getState, refresh]);
-
-  // Kommt das Netz zurück, nachdem ein Abruf mangels Verbindung ausfiel, wird nachgeholt.
-  useEffect(() => {
-    const subscription = Network.addNetworkStateListener((network) => {
-      if (network.isConnected && skippedOffline.current) void refresh('open');
-    });
-    return () => subscription.remove();
-  }, [refresh]);
 
   const settings = state?.settings;
   useEffect(() => {
